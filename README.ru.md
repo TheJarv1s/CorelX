@@ -1,5 +1,9 @@
 # CorelX
 
+[![Автономные тесты в main](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml?query=branch%3Amain)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
+[![Проверено в CorelDRAW 26.2.0.170](https://img.shields.io/badge/CorelDRAW-26.2.0.170-218739)](docs/verification.md)
+
 [English](README.md) · **Русский**
 
 ![Плоттер выводит бирюзовую кривую Безье над цветными печатными слоями](docs/corelx-cover.webp)
