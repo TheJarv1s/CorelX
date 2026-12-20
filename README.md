@@ -7,7 +7,7 @@
 
 **English** · [Русский](README.ru.md)
 
-![An AI agent calls create_ellipse over MCP. CorelX uses Windows COM to draw an editable circle in CorelDRAW.](docs/corelx-agent-cover.jpg)
+![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
 Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 71 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
