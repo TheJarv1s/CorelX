@@ -2,6 +2,8 @@
 
 **English** · [Русский](README.ru.md)
 
+![A plotter tracing a turquoise Bézier curve over layered print plates](docs/corelx-cover.webp)
+
 Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 71 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 ### One brief, four files
