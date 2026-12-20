@@ -1,0 +1,8 @@
+[
+  {"operation":"create_document","args":{"width_mm":80,"height_mm":50}},
+  {"operation":"create_ellipse","args":{"doc_id":"@last","x_mm":10,"y_mm":10,"width_mm":30,"height_mm":20}},
+  {"operation":"set_fill","args":{"doc_id":"@last","shape_id":"@last","color":{"r":30,"g":100,"b":220}}},
+  {"operation":"duplicate_shape","args":{"doc_id":"@last","shape_id":"@last","x_mm":46,"y_mm":18}},
+  {"operation":"set_fill","args":{"doc_id":"@last","shape_id":"@last","color":{"c":1,"m":75,"y":88,"k":3}}},
+  {"operation":"save_as","args":{"doc_id":"@last","stem":"two-ellipses"}}
+]

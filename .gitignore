@@ -1,0 +1,22 @@
+.venv/
+.uv-cache/
+__pycache__/
+test-output/
+*.pyc
+
+# Workstation material and unpublished artwork
+/handoff/
+/VERIFICATION.md
+/CorelX-Codex-Package.zip
+/examples/assets.json
+/examples/*.local.*
+/examples/antigravity/
+/examples/hermes/
+/examples/opencode/
+*.cdr
+*.png
+*.pdf
+*.svg
+.env
+.env.*
+/dist/

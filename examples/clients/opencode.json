@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "corelx": {
+      "type": "local",
+      "command": ["C:/path/to/CorelX/.venv/Scripts/python.exe", "C:/path/to/CorelX/serve.py", "--activate"],
+      "enabled": true
+    }
+  }
+}

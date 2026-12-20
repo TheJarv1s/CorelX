@@ -1,0 +1,121 @@
+import gc
+import logging
+from concurrent.futures import Future, TimeoutError
+from queue import Empty, Full, Queue
+from threading import Lock, Thread
+from time import monotonic
+
+from .model import Fault, MODELS
+from .service import Service
+
+
+class Apartment:
+    def __enter__(self):
+        import pythoncom
+        self.com = pythoncom
+        self.com.CoInitializeEx(self.com.COINIT_APARTMENTTHREADED)
+        return self
+
+    def pump(self):
+        self.com.PumpWaitingMessages()
+
+    def __exit__(self, *_):
+        gc.collect()
+        self.com.CoUninitialize()
+
+
+class Ticket(Future):
+    started_at = None
+
+
+class Worker:
+    def __init__(self, make_service=Service, apartment=Apartment, timeout=60):
+        self.queue = Queue(32)
+        self.lock = Lock()
+        self.stopped = False
+        self.timeout = timeout
+        self.thread = Thread(target=self._run, args=(make_service, apartment), daemon=True, name="CorelX-STA")
+        self.thread.start()
+
+    def _run(self, factory, apartment):
+        try:
+            with apartment() as sta:
+                service = factory()
+                try:
+                    while True:
+                        sta.pump()
+                        with self.lock:
+                            if self.stopped:
+                                break
+                        try:
+                            job = self.queue.get(timeout=0.05)
+                        except Empty:
+                            continue
+                        op, args, future = job
+                        with self.lock:
+                            if self.stopped or not future.set_running_or_notify_cancel():
+                                if not future.done():
+                                    future.cancel()
+                                continue
+                            future.started_at = monotonic()
+                        try:
+                            result = service.execute(op, args)
+                        except Fault as e:
+                            status = e.code
+                            future.set_exception(Fault(e.code, str(e)))
+                        except Exception as e:
+                            hr = getattr(e, "hresult", None)
+                            status = "COM_ERROR" if hr is not None else "FAILED"
+                            suffix = f" (0x{hr & 0xffffffff:08X})" if hr is not None else ""
+                            future.set_exception(Fault(status, "Operation failed. Inspect test state." + suffix))
+                        else:
+                            status = "ok"
+                            future.set_result(result)
+                        name = op if isinstance(op, str) and op in MODELS else "unknown"
+                        logging.info("op=%s status=%s", name, status)
+                finally:
+                    service.close()
+                    del service
+        finally:
+            self.stop()
+
+    def stop(self):
+        with self.lock:
+            self.stopped = True
+            while not self.queue.empty():
+                self.queue.get_nowait()[2].cancel()
+
+    def close(self, *, wait=False):
+        self.stop()
+        self.thread.join(timeout=None if wait else 3)
+
+    def submit(self, op, args):
+        future = Ticket()
+        with self.lock:
+            if self.stopped:
+                raise Fault("STOPPED", "Restart the worker after inspecting test state.")
+            try:
+                self.queue.put_nowait((op, args, future))
+            except Full:
+                raise Fault("BUSY", "Queue is full.") from None
+        return future
+
+    def call(self, op, args):
+        try:
+            future = self.submit(op, args)
+            try:
+                timeout = self.timeout
+                if op == "publish_series" and isinstance(args, dict) and isinstance(args.get("rows"), list):
+                    timeout *= max(1, min(12, len(args["rows"])))
+                data = future.result(timeout)
+            except TimeoutError:
+                cancelled = future.cancel()
+                self.stop()
+                raise Fault("TIMEOUT", "Queued request cancelled." if cancelled else
+                            "In-flight result unknown. Inspect CorelDRAW before retrying.")
+            return {"ok": True, "data": data}
+        except Exception as e:
+            code = e.code if isinstance(e, Fault) else "STOPPED"
+            if code in {"BUSY", "STOPPED", "TIMEOUT"}:
+                logging.info("request status=%s", code)
+            return {"ok": False, "error": {"code": code, "message": str(e) if isinstance(e, Fault) else "Worker stopped."}}

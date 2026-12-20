@@ -1,0 +1,23 @@
+from . import layout, publication, graphics, vectors, effects, editorial, shaping
+
+
+HANDLERS = {fn.__name__: fn for fn in (
+    shaping.set_frame_columns, shaping.set_drop_shadow, shaping.set_envelope,
+    editorial.extend_text_frame, editorial.set_text_tracking, editorial.set_gradient_stops,
+    effects.skew_shape, effects.create_blend, effects.set_blend_steps, effects.set_overprint,
+    vectors.outline_to_object_copy, vectors.break_apart_curve_copy, vectors.define_symbol,
+    vectors.place_symbol, vectors.set_symbol_fill,
+    graphics.create_guide, graphics.format_word, graphics.export_svg,
+    layout.mirror_shape, layout.set_rectangle_corners, layout.convert_to_curves_copy,
+    layout.document_tree, layout.create_layer, layout.move_to_layer, layout.group_shapes,
+    layout.ungroup_shapes, layout.arrange_shapes, layout.name_shape, layout.import_asset,
+    layout.powerclip, layout.add_page, layout.activate_page, layout.create_paragraph,
+    layout.format_text, layout.inspect_nodes, layout.move_node, layout.boolean_shapes,
+    layout.offset_contour, layout.gradient_fill, layout.set_transparency, layout.set_pen_style,
+    layout.rasterize_copy, layout.bitmap_effect_copy, publication.preflight_document,
+    publication.publish_pdf, publication.publish_series, publication.replace_fields,
+)}
+DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
+DESCRIPTIONS.update(list_assets="List approved session asset IDs and kinds, including saved CDR templates.",
+                    list_fonts="Search installed Corel fonts by substring and paginate the matches.",
+                    open_template_copy="Clone a CDR returned by save_as, or a saved already-open CDR explicitly approved by local manifest ID.")

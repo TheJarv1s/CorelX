@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "corelx": {
+      "command": "C:/path/to/CorelX/.venv/Scripts/python.exe",
+      "args": ["C:/path/to/CorelX/serve.py", "--activate"]
+    }
+  }
+}

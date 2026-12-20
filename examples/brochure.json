@@ -1,0 +1,10 @@
+[
+  {"operation":"create_document","args":{"width_mm":100,"height_mm":70}},
+  {"operation":"create_paragraph","args":{"doc_id":"@last","x_mm":5,"y_mm":5,"width_mm":80,"height_mm":30,"text":"First page","font":"Arial","size_pt":14,"bold":true,"italic":false,"alignment":"center"}},
+  {"operation":"name_shape","args":{"doc_id":"@last","shape_id":"@last","name":"Title"}},
+  {"operation":"add_page","args":{"doc_id":"@last","name":"Second","width_mm":95,"height_mm":65}},
+  {"operation":"create_paragraph","args":{"doc_id":"@last","x_mm":5,"y_mm":5,"width_mm":80,"height_mm":30,"text":"Second page","font":"Arial","size_pt":12,"bold":false,"italic":false,"alignment":"left"}},
+  {"operation":"preflight_document","args":{"doc_id":"@last","minimum_dpi":120}},
+  {"operation":"save_as","args":{"doc_id":"@last","stem":"brochure"}},
+  {"operation":"publish_series","args":{"doc_id":"@last","profile":{"rgb_profile":"sRGB IEC61966-2.1","cmyk_profile":"ISO Coated v2 (ECI)","minimum_dpi":120,"color_mode":"cmyk","bleed_mm":2,"crop_marks":false,"embed_fonts":true,"text_as_curves":false,"pdf_standard":"pdf-x4"},"rows":[{"stem":"variant-a","fields":{"Title":"Variant A"}},{"stem":"variant-b","fields":{"Title":"Variant B"}}]}}
+]
