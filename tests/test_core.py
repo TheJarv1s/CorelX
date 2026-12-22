@@ -189,6 +189,25 @@ class WorkerTests(unittest.TestCase):
     def test_unexpected_error_is_sanitized(self):
         fake = Mock()
         fake.execute.side_effect = RuntimeError("private customer text")
-        result = self.make(fake).call("health", {})
+        with patch("corelx.worker.logging.exception") as log_exc:
+            result = self.make(fake).call("health", {})
         self.assertEqual(result["error"]["code"], "FAILED")
         self.assertNotIn("customer", json.dumps(result))
+        log_exc.assert_called_once_with("op=%s status=%s", "health", "FAILED")
+
+    def test_close_wait_uses_finite_timeout(self):
+        fake = Mock()
+        w = self.make(fake)
+        w.thread = Mock()
+        w.close(wait=True)
+        w.thread.join.assert_called_once_with(timeout=5)
+
+    def test_stop_handles_concurrent_queue_drain(self):
+        from queue import Empty
+        fake = Mock()
+        w = self.make(fake)
+        w.queue = Mock()
+        w.queue.empty.return_value = False
+        w.queue.get_nowait.side_effect = Empty()
+        w.stop()
+        self.assertTrue(w.stopped)

@@ -19,7 +19,7 @@ async def serve(w):
 
     @server.call_tool(validate_input=False)
     async def call_tool(name, arguments):
-        result = await asyncio.to_thread(w.call, name, arguments)
+        result = await asyncio.to_thread(w.call, name, {} if arguments is None else arguments)
         return types.CallToolResult(isError=not result["ok"], structuredContent=result,
                                     content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))])
 

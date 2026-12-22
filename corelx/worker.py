@@ -58,6 +58,7 @@ class Worker:
                                     future.cancel()
                                 continue
                             future.started_at = monotonic()
+                        name = op if isinstance(op, str) and op in MODELS else "unknown"
                         try:
                             result = service.execute(op, args)
                         except Fault as e:
@@ -67,11 +68,11 @@ class Worker:
                             hr = getattr(e, "hresult", None)
                             status = "COM_ERROR" if hr is not None else "FAILED"
                             suffix = f" (0x{hr & 0xffffffff:08X})" if hr is not None else ""
+                            logging.exception("op=%s status=%s", name, status)
                             future.set_exception(Fault(status, "Operation failed. Inspect test state." + suffix))
                         else:
                             status = "ok"
                             future.set_result(result)
-                        name = op if isinstance(op, str) and op in MODELS else "unknown"
                         logging.info("op=%s status=%s", name, status)
                 finally:
                     service.close()
@@ -82,12 +83,15 @@ class Worker:
     def stop(self):
         with self.lock:
             self.stopped = True
-            while not self.queue.empty():
-                self.queue.get_nowait()[2].cancel()
+            while True:
+                try:
+                    self.queue.get_nowait()[2].cancel()
+                except Empty:
+                    break
 
     def close(self, *, wait=False):
         self.stop()
-        self.thread.join(timeout=None if wait else 3)
+        self.thread.join(timeout=5 if wait else 3)
 
     def submit(self, op, args):
         future = Ticket()
