@@ -73,7 +73,7 @@ $j = Invoke-RestMethod "$api/jobs" -Method Post -Headers $h -ContentType 'applic
 | Запрос | Результат |
 |---|---|
 | `GET /v1/operations` | 200. Идентификатор экземпляра, режим тестовой записи, имена операций, описания и входные JSON Schema |
-| `POST /v1/jobs` | Объект `{"operation":"…","args":{…}}`. Требуется `Content-Type: application/json`. Максимум 64 КиБ. Первое принятие — 202, известный повтор — 200. Поле `id` и заголовок `Location` адресуют тот же job |
+| `POST /v1/jobs` | Объект `{"operation":"…","args":{…}}`. Требуется `Content-Type: application/json`. Максимум 64 КиБ для обычных операций; для create_shapes_batch — 10 МиБ на весь JSON-запрос. Первое принятие — 202, известный повтор — 200. Поле `id` и заголовок `Location` адресуют тот же job |
 | `GET /v1/jobs/{id}` | 200 и состояние. Успех содержит `data`, отказ содержит `error.code` и `error.message`. Неизвестный ID — 404 |
 
 - `queued` — запрос в очереди. Максимум 32 ожидающих и один исполняющийся.

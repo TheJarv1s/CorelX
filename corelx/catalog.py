@@ -8,6 +8,7 @@ DESCRIPTIONS = {
     "inspect_document": "Inspect one page and paginate its layers without changing document units.",
     "list_shapes": "Paginate one page's top-level shapes. Bounds are mm from page top left.",
     "create_document": "Create a new owned test page and return a process-scoped handle and revision.",
+    "create_shapes_batch": "Create up to 5000 styled shapes in one undo group on an owned page. Supply shapes or an approved JSON asset ID.",
     "create_rectangle": "Place a rectangle in mm from page top left in an owned test page.",
     "create_text": "Place artistic text by its bounding-box top left in an owned test page.",
     "create_ellipse": "Create an ellipse or circle in the specified bounding box in mm from page top left.",

@@ -7,11 +7,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from .draw import Draw, items, same
-from . import editing
+from . import batch, editing
 from .advanced import HANDLERS
 from .assets import Assets, read_local
 from .tree import walk
-from .model import Fault, READ, validate
+from .model import Fault, PAGE_SHAPES, READ, validate
 from .storage import Storage, plain
 
 
@@ -40,6 +40,7 @@ class Service:
     def draw(self):
         if self.adapter is None:
             self.adapter = self.factory(self.mode)
+            self.adapter.snapshot_root = self.store.root
         return self.adapter
 
     def execute(self, op, args):
@@ -61,6 +62,8 @@ class Service:
         if op == "open_template_copy":
             return self.open_template(a.asset)
         record = self.target(a)
+        if op == "create_shapes_batch":
+            return batch.create(self, record, a)
         if op in HANDLERS:
             if op in ("format_text", "create_paragraph") and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}:
                 raise Fault("FONT", "Font is absent from Corel's installed font list.")
@@ -165,7 +168,7 @@ class Service:
         if suffix:
             rec.files.destination(a.stem, suffix)
         if op in {"create_rectangle", "create_text", "create_ellipse", "create_path", "duplicate_shape"}:
-            if rec.doc.ActivePage.Shapes.Count >= 100:
+            if rec.doc.ActivePage.Shapes.Count >= PAGE_SHAPES:
                 raise Fault("LIMIT", "Test shape limit reached.")
         if op in editing.EDITS:
             shape = editing.preflight(rec.doc, op, a)

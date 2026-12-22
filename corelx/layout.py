@@ -3,22 +3,22 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image, ImageOps
 
-from .draw import bounds, items, check_size, preview_size, same
+from .draw import bounds, items, check_size, preview_size, same, find_top_level
 from .editing import blend_info, inside, native_color, place, color_values
 from .model import Fault
 from .tree import walk
 
 
 def shape(doc, sid, kinds=None):
-    for s in items(doc.ActivePage.Shapes):
-        if s.StaticID == sid:
-            layer = s.Layer
-            if layer.Master or layer.IsSpecialLayer or not layer.Visible or not layer.Editable or s.Locked:
-                raise Fault("CONTEXT", "Shape is locked or outside an editable test layer.")
-            if kinds and s.Type not in kinds:
-                raise Fault("SHAPE_TYPE", "Unsupported shape type for this operation.")
-            return s
-    raise Fault("NOT_FOUND", "Top-level shape is absent from the current page.")
+    s = find_top_level(doc.ActivePage, sid)
+    if s is None:
+        raise Fault("NOT_FOUND", "Top-level shape is absent from the current page.")
+    layer = s.Layer
+    if layer.Master or layer.IsSpecialLayer or not layer.Visible or not layer.Editable or s.Locked:
+        raise Fault("CONTEXT", "Shape is locked or outside an editable test layer.")
+    if kinds and s.Type not in kinds:
+        raise Fault("SHAPE_TYPE", "Unsupported shape type for this operation.")
+    return s
 
 
 def row(p, s):

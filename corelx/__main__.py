@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .config import parser, worker
 from .catalog import DESCRIPTIONS
-from .model import Fault, MODELS, READ, validate
+from .model import BATCH_BYTES, Fault, MODELS, READ, validate
 from .editing import EDITS
 
 
@@ -72,15 +72,17 @@ def main():
         print(json.dumps(MODELS[a.operation].model_json_schema(), ensure_ascii=False))
         return 0
     w = worker(a)
+    wait_for_cleanup = True
     try:
+        limit = BATCH_BYTES if a.operation in ("batch", "create_shapes_batch") else 65536
         if a.input:
             with a.input.open(encoding="utf-8-sig") as stream:
-                raw = stream.read(65537)
+                raw = stream.read(limit + 1)
         elif a.stdin:
-            raw = sys.stdin.read(65537)
+            raw = sys.stdin.read(limit + 1)
         else:
             raw = a.args if a.args is not None else "{}"
-        if len(raw) > 65536:
+        if len(raw.encode("utf-8")) > limit:
             raise ValueError()
         value = json.loads(raw)
         if a.operation == "batch":
@@ -102,6 +104,7 @@ def main():
             report = {"ok": result["ok"], "steps": steps}
         else:
             result = report = w.call(a.operation, value)
+        wait_for_cleanup = result.get("error", {}).get("code") != "TIMEOUT"
         print(json.dumps(report, ensure_ascii=True, separators=(",", ":")))
         if result["ok"]:
             return 0
@@ -113,7 +116,9 @@ def main():
         print(json.dumps({"ok": False, "error": {"code": "INVALID", "message": "Invalid JSON input or batch reference."}}))
         return 2
     finally:
-        w.close()
+        # A successful CLI reply must not race the STA's document verification
+        # and cleanup. An unknown in-flight timeout still must not wait forever.
+        w.close(wait=wait_for_cleanup)
 
 
 if __name__ == "__main__":

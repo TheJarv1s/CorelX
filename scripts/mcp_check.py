@@ -15,7 +15,7 @@ from suite_checks import SUITE_READ, SUITE_WRITE, suite_checks
 ROOT = Path(__file__).absolute().parents[1]
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
 WRITE = {"create_document", "create_rectangle", "create_text", "save_as", "export_preview", "export_pdf"}
-WRITE.update({"create_ellipse", "create_path", "move_shape", "duplicate_shape", "resize_shape",
+WRITE.update({"create_shapes_batch", "create_ellipse", "create_path", "move_shape", "duplicate_shape", "resize_shape",
               "rotate_shape", "set_fill", "set_outline", "order_shape", "edit_text"})
 READ.update(SUITE_READ)
 WRITE.update(SUITE_WRITE)
@@ -216,6 +216,9 @@ async def main():
         report["vector_files"] = {name: result["path"] for name, result in outputs.items()}
         report["vector_edit"] = await vector_checks(call, target, label, query)
 
+        await call("create_shapes_batch", {**target, "shapes": []}, "INVALID")
+        batch = await call("create_shapes_batch", {**target, "shapes": [{"type": "rect", **shape}]})
+        assert batch["created_count"] == 1 and batch["revision"] == target["revision"] + 1
         assert (await call("health", {}))["documents"] == len(before) + 1
     async with session(False, outcomes) as call:
         assert await documents(call) == before

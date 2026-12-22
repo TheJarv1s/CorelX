@@ -1,4 +1,4 @@
-from . import layout, publication, graphics, vectors, effects, editorial, shaping, batch_shapes
+from . import layout, publication, graphics, vectors, effects, editorial, shaping
 
 
 HANDLERS = {fn.__name__: fn for fn in (
@@ -16,7 +16,6 @@ HANDLERS = {fn.__name__: fn for fn in (
     layout.offset_contour, layout.gradient_fill, layout.set_transparency, layout.set_pen_style,
     layout.rasterize_copy, layout.bitmap_effect_copy, publication.preflight_document,
     publication.publish_pdf, publication.publish_series, publication.replace_fields,
-    batch_shapes.create_shapes_batch,
 )}
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
 DESCRIPTIONS.update(list_assets="List approved session asset IDs and kinds, including saved CDR templates.",

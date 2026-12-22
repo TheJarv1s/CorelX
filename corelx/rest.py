@@ -15,7 +15,7 @@ import uvicorn
 from .catalog import catalog
 from .config import parser, worker
 from .jobs import Jobs
-from .model import Fault
+from .model import BATCH_BYTES, Fault
 
 
 HTTP_STATUS = {"UNKNOWN_OPERATION": 404, "READ_ONLY": 403, "INVALID": 422, "KEY_REQUIRED": 428,
@@ -39,13 +39,17 @@ def application(jobs, token):
             return error("MEDIA_TYPE", "Use application/json.", 415)
         body = bytearray()
         async for part in request.stream():
-            if len(body) + len(part) > 65536:
-                return error("TOO_LARGE", "Request exceeds 64 KiB.", 413)
+            if len(body) + len(part) > BATCH_BYTES:
+                return error("TOO_LARGE", "Request exceeds 10 MiB.", 413)
             body.extend(part)
         try:
             command = json.loads(body)
         except (ValueError, RecursionError):
+            if len(body) > 65536:
+                return error("TOO_LARGE", "Non-batch request exceeds 64 KiB.", 413)
             return error("INVALID_JSON", "Invalid JSON body.", 400)
+        if len(body) > 65536 and (not isinstance(command, dict) or command.get("operation") != "create_shapes_batch"):
+            return error("TOO_LARGE", "Non-batch request exceeds 64 KiB.", 413)
         if not isinstance(command, dict) or set(command) != {"operation", "args"}:
             return error("INVALID", "Expected an object with operation and args.", 422)
         job, replay = jobs.submit(command["operation"], command["args"], request.headers.get("idempotency-key"),

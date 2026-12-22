@@ -30,7 +30,9 @@ class Jobs:
         self.lock = Lock()
 
     def submit(self, op, args, key=None, instance=None):
-        args = validate(op, args, self.write).model_dump()
+        model = validate(op, args, self.write)
+        preserve_style_defaults = op in {"create_rectangle", "create_ellipse", "create_path", "create_shapes_batch"}
+        args = model.model_dump(exclude_unset=preserve_style_defaults)
         if op not in READ and not key:
             raise Fault("KEY_REQUIRED", "Writes require an Idempotency-Key.")
         if key is not None:

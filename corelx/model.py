@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 
 class Fault(Exception):
@@ -40,6 +40,36 @@ class Target(Args):
     revision: int = Field(ge=0)
 
 
+Channel = Annotated[int, Field(ge=0, le=255)]
+Ink = Annotated[int, Field(ge=0, le=100)]
+
+
+class RGBColor(Args):
+    r: Channel
+    g: Channel
+    b: Channel
+
+
+class CMYKColor(Args):
+    c: Ink
+    m: Ink
+    y: Ink
+    k: Ink
+
+
+class InlineFill(Args):
+    color: RGBColor | CMYKColor
+
+
+class InlineOutline(InlineFill):
+    width_mm: float = Field(gt=0, le=20)
+
+
+class InlineStyle(Args):
+    fill: InlineFill | None = None
+    outline: InlineOutline | None = None
+
+
 class Rect(Target, Sheet):
     x_mm: Offset
     y_mm: Offset
@@ -72,6 +102,115 @@ class PathShape(Target):
     closed: bool
 
 
+class StyledRect(Rect, InlineStyle):
+    pass
+
+
+class StyledPath(PathShape, InlineStyle):
+    pass
+
+
+BatchLabel = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[\w -]+$")]
+
+
+class BatchBox(Sheet, Point, InlineStyle):
+    type: Literal["rect", "ellipse"]
+    name: BatchLabel | None = None
+    radius_mm: Offset = 0.0
+
+    @model_validator(mode="after")
+    def radius_for_rect(self):
+        if self.type != "rect" and self.radius_mm:
+            raise ValueError("Radius is only valid for a rectangle.")
+        return self
+
+
+class BatchPath(InlineStyle):
+    type: Literal["path"]
+    name: BatchLabel | None = None
+    start: Point
+    segments: list[Cubic | Line] = Field(min_length=1, max_length=65536)
+    closed: bool
+
+
+class LegacyOutline(Args):
+    color: RGBColor | CMYKColor | None
+    width_mm: float | None = Field(default=None, gt=0, le=20)
+
+    @model_validator(mode="after")
+    def width_with_color(self):
+        if (self.color is None) != (self.width_mm is None):
+            raise ValueError("Supply both color and width for a visible outline.")
+        return self
+
+
+class LegacyStyle(Args):
+    outline: LegacyOutline | None = None
+    fill: RGBColor | CMYKColor | None = None
+    apply_fill: bool = False
+    name: BatchLabel | None = None
+
+
+class LegacyRect(Sheet, Point, LegacyStyle):
+    kind: Literal["rect"]
+    radius_mm: Offset = 0.0
+
+
+class LegacyEllipse(Sheet, Point, LegacyStyle):
+    kind: Literal["ellipse"]
+
+
+class LegacyPath(LegacyStyle):
+    kind: Literal["path"]
+    start: Point
+    segments: list[Cubic | Line] = Field(min_length=1, max_length=1024)
+    closed: bool
+
+
+CanonicalBatchShape = Annotated[BatchBox | BatchPath, Field(discriminator="type")]
+LegacyBatchShape = Annotated[LegacyRect | LegacyEllipse | LegacyPath, Field(discriminator="kind")]
+LEGACY_SHAPE = TypeAdapter(LegacyBatchShape)
+
+
+def normalize_batch_shape(value):
+    if not isinstance(value, dict) or "kind" not in value:
+        return value
+    old = LEGACY_SHAPE.validate_python(value)
+    data = old.model_dump(exclude_unset=True)
+    data["type"] = data.pop("kind")
+    data.pop("apply_fill", None)
+    data.pop("fill", None)
+    data.pop("outline", None)
+    if old.fill is not None:
+        data["fill"] = {"color": old.fill.model_dump()}
+    elif old.apply_fill:
+        data["fill"] = None
+    if old.outline is not None:
+        data["outline"] = old.outline.model_dump() if old.outline.color is not None else None
+    return data
+
+
+CompatibleBatchShape = Annotated[CanonicalBatchShape, BeforeValidator(
+    normalize_batch_shape, json_schema_input_type=CanonicalBatchShape | LegacyBatchShape)]
+BATCH_BYTES = 10 * 1024 * 1024
+PAGE_SHAPES = 5000
+ShapeList = Annotated[list[CompatibleBatchShape], Field(min_length=1, max_length=PAGE_SHAPES)]
+
+
+class ShapesBatch(Target):
+    shapes: ShapeList | None = None
+    asset: Stem | None = Field(default=None, description="Operator-approved local JSON file ID.")
+    label: BatchLabel = "CorelX batch"
+    layer_name: BatchLabel | None = None
+    return_ids: bool = False
+
+    @model_validator(mode="after")
+    def one_source(self):
+        if (self.shapes is None) == (self.asset is None):
+            raise ValueError("Supply either shapes or asset.")
+        return self
+
+
 class ObjectTarget(Target):
     shape_id: int = Field(ge=1, le=2147483647)
 
@@ -95,23 +234,6 @@ class Resize(ObjectTarget, Sheet):
 
 class Rotate(Place):
     angle_deg: float = Field(ge=0, lt=360)
-
-
-Channel = Annotated[int, Field(ge=0, le=255)]
-Ink = Annotated[int, Field(ge=0, le=100)]
-
-
-class RGBColor(Args):
-    r: Channel
-    g: Channel
-    b: Channel
-
-
-class CMYKColor(Args):
-    c: Ink
-    m: Ink
-    y: Ink
-    k: Ink
 
 
 class Fill(ObjectTarget):
@@ -413,60 +535,12 @@ class AssetTemplate(Args):
     asset: Stem
 
 
-class InlineOutline(Args):
-    color: RGBColor | CMYKColor | None
-    width_mm: float | None = Field(default=None, gt=0, le=20)
-
-    @model_validator(mode="after")
-    def width_with_color(self):
-        if (self.color is None) != (self.width_mm is None):
-            raise ValueError("Supply both color and width for a visible outline.")
-        return self
-
-
-class BatchStyle(Args):
-    outline: InlineOutline | None = None
-    fill: RGBColor | CMYKColor | None = None
-    apply_fill: bool = False
-    name: Label | None = None
-
-
-class BatchRect(BatchStyle, Sheet):
-    kind: Literal["rect"]
-    x_mm: Offset
-    y_mm: Offset
-    radius_mm: Offset = 0.0
-
-
-class BatchEllipse(BatchStyle, Sheet):
-    kind: Literal["ellipse"]
-    x_mm: Offset
-    y_mm: Offset
-
-
-class BatchPath(BatchStyle):
-    kind: Literal["path"]
-    start: Point
-    segments: list[Cubic | Line] = Field(min_length=1, max_length=1024)
-    closed: bool
-
-
-BatchShape = Annotated[BatchRect | BatchEllipse | BatchPath, Field(discriminator="kind")]
-
-
-class ShapesBatch(Target):
-    shapes: list[BatchShape] = Field(min_length=1, max_length=5000)
-    label: Label = "CorelX batch"
-    layer_name: Label | None = None
-    return_ids: bool = False
-
-
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
-    "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": Rect,
+    "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": StyledRect,
     "create_text": Text, "save_as": Output, "export_preview": Preview,
     "export_pdf": PDF,
-    "create_ellipse": Rect, "create_path": PathShape, "move_shape": Place,
+    "create_ellipse": StyledRect, "create_path": StyledPath, "create_shapes_batch": ShapesBatch, "move_shape": Place,
     "duplicate_shape": Place, "resize_shape": Resize, "rotate_shape": Rotate,
     "set_fill": Fill, "set_outline": Outline, "order_shape": Stacking, "edit_text": Caption,
     "inspect_owned_shape": ObjectTarget,
@@ -489,7 +563,6 @@ ADVANCED = {
     "set_transparency": Transparency, "set_pen_style": Pen, "rasterize_copy": Raster,
     "bitmap_effect_copy": BitmapEffect, "replace_fields": Substitutions,
     "preflight_document": Audit, "publish_pdf": Publication, "publish_series": Series,
-    "create_shapes_batch": ShapesBatch,
 }
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
@@ -501,8 +574,21 @@ def validate(op, args, write):
         raise Fault("UNKNOWN_OPERATION", "Unknown operation.")
     if op not in READ and not write:
         raise Fault("READ_ONLY", "Restart the local process with --allow-test-write.")
+    if op == "create_shapes_batch":
+        import json
+        try:
+            size = len(json.dumps(args, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        except (ValueError, TypeError, RecursionError):
+            raise Fault("INVALID", "Invalid batch JSON.") from None
+        if size > BATCH_BYTES:
+            raise Fault("LIMIT", "Batch exceeds 10 MiB.")
     try:
         return MODELS[op].model_validate(args)
     except ValidationError as e:
+        if op == "create_shapes_batch":
+            loc = e.errors(include_input=False, include_context=False)[0]["loc"]
+            index = loc[1] if len(loc) > 1 and loc[0] == "shapes" and isinstance(loc[1], int) else None
+            where = f" at shapes[{index}]" if index is not None else ""
+            raise Fault("INVALID", "Invalid batch arguments" + where + "; no objects created.") from None
         fields = [err["loc"][0] for err in e.errors() if err["loc"] and err["loc"][0] in MODELS[op].model_fields]
         raise Fault("INVALID", "Invalid arguments" + (": " + ", ".join(fields) if fields else ".")) from None

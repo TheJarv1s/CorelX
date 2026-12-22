@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image
 
-from .model import Fault
+from .model import BATCH_BYTES, Fault
 from .storage import plain
 
 
@@ -79,6 +79,9 @@ class Assets:
                     if not file.is_file():
                         raise ValueError("Missing template")
                     self.open_cdr[name] = file.resolve(strict=True)
+                    continue
+                if ext == ".json":
+                    self.add(name, ext, read_local(file, BATCH_BYTES))
                     continue
                 if ext not in (".png", ".svg"):
                     raise ValueError("Unsupported asset type")

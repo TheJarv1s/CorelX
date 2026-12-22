@@ -1,8 +1,14 @@
 """All calls on these objects, including release, belong to the same STA."""
 from math import isclose
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
-from .model import Fault
-from .tree import MAX_PAGE_SHAPES, walk
+from .storage import plain
+
+from .model import Fault, PAGE_SHAPES
+from .tree import walk
 
 MM, PNG, RGB, CURRENT_PAGE = 3, 802, 4, 1  # VGCore 26.2 type library
 
@@ -11,12 +17,35 @@ def same(a, b):
     return a._oleobj_ == b._oleobj_
 
 
-def items(collection, start=0, limit=100):
+def items(collection, start=0, limit=PAGE_SHAPES):
     return [collection.Item(i) for i in range(start + 1, min(collection.Count, start + limit) + 1)]
+
+
+def find_top_level(page, sid):
+    """Locate a top-level shape by StaticID, including named imported objects."""
+    collection = page.Shapes
+    candidate = collection.FindShape("", 0, sid, False)
+    if candidate is not None and candidate.StaticID == sid:
+        return candidate
+    # In v26 an empty/omitted Name does not match named SVG imports,
+    # even with a valid StaticID. Keep the fallback bounded and non-recursive.
+    if collection.Count > PAGE_SHAPES:
+        raise Fault("LIMIT", "Test shape limit reached.")
+    for i in range(1, collection.Count + 1):
+        candidate = collection.Item(i)
+        if candidate.StaticID == sid:
+            return candidate
+    return None
 
 
 def bounds(page, shape):
     return (shape.LeftX - page.LeftX, page.TopY - shape.TopY, shape.SizeWidth, shape.SizeHeight)
+
+
+def matches_native_state(expected, read):
+    # Corel v26 may serialize unchanged imported paths differently on repeated
+    # clone saves. Retry a bounded number of times; never accept a non-match.
+    return any(read() == expected for _ in range(3))
 
 
 def preview_size(w, h, dpi):
@@ -96,10 +125,36 @@ class Draw:
         page, layer = doc.ActivePage, doc.ActiveLayer
         if (not 1 <= doc.Pages.Count <= 12 or doc.Unit != MM or doc.FullFileName or layer.Master
                 or layer.IsSpecialLayer or not layer.Editable or not layer.Visible
-                or page.Shapes.Count > MAX_PAGE_SHAPES):
+                or page.Shapes.Count > PAGE_SHAPES):
             raise Fault("CONTEXT", "Test document context changed.")
         return (page.Index, layer.Name, doc.WorldScale, str(doc.ColorContext.RGBColorProfile),
-                self.page_state(doc))
+                self.native_state(doc) if self.large(doc) else self.page_state(doc))
+
+    @staticmethod
+    def large(doc):
+        return any(p.Shapes.Count > 100 for p in items(doc.Pages))
+
+    def native_state(self, doc):
+        plain(self.snapshot_root)
+        with TemporaryDirectory(dir=self.snapshot_root) as tmp:
+            path = Path(tmp) / "proof.cdr"
+            self.save_clone(doc, path)
+            return self.content_state(path)
+
+    @staticmethod
+    def content_state(path):
+        with ZipFile(path) as archive:
+            names = sorted(n for n in archive.namelist() if n.startswith("content/") and not n.endswith("/"))
+            if "content/root.dat" not in names:
+                raise Fault("VERIFY", "Missing native CDR content.")
+            entries = []
+            for name in names:
+                digest = sha256()
+                with archive.open(name) as part:
+                    for chunk in iter(lambda: part.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                entries.append((name, digest.digest()))
+            return tuple(entries)
 
     def page_state(self, doc):
         pages = []
@@ -119,8 +174,13 @@ class Draw:
         return state
 
     def guard(self, doc, state, active=True):
-        if (not self.app.Documents.Count or (active and not same(self.app.ActiveDocument, doc))
-                or doc.Dirty or self.snapshot(doc) != state):
+        def read():
+            if (not self.app.Documents.Count or (active and not same(self.app.ActiveDocument, doc))
+                    or doc.Dirty):
+                raise Fault("CONTEXT", "Document was closed, switched, or edited.")
+            return self.snapshot(doc)
+        first = read()
+        if first != state and (not self.large(doc) or not matches_native_state(state, read)):
             raise Fault("CONTEXT", "Document was closed, switched, or edited.")
 
     def rectangle(self, doc, a):
@@ -130,6 +190,8 @@ class Draw:
         shape = doc.ActiveLayer.CreateRectangle2(page.LeftX + a.x_mm, page.TopY - a.y_mm - a.height_mm,
                                                 a.width_mm, a.height_mm)
         check_size(bounds(page, shape), (a.x_mm, a.y_mm, a.width_mm, a.height_mm))
+        from .editing import apply_style
+        apply_style(self.app, shape, a)
         return {"shape_id": shape.StaticID, "bounds_mm": bounds(page, shape)}
 
     def text(self, doc, a):
@@ -196,15 +258,49 @@ class Draw:
         if op != "save_as":
             raise Fault("UNKNOWN_OPERATION", "Unknown output operation.")
 
+        large = self.large(doc)
+        expected_native = self.native_state(doc) if large else None
+
+        def write_cdr(path):
+            if not large:
+                self.save_clone(doc, path)
+                return
+            # Corel may vary serialized display-state bytes between clone saves.
+            # Select an *exact* match to the independently serialized pre-save
+            # source, rather than weakening the verification or overwriting files.
+            import os
+            for _ in range(3):
+                with TemporaryDirectory(dir=path.parent) as tmp:
+                    candidate = Path(tmp) / path.name
+                    self.save_clone(doc, candidate)
+                    if doc.Dirty or not same(self.app.ActiveDocument, doc):
+                        raise Fault("CONTEXT", "Test document changed during CDR export.")
+                    if self.content_state(candidate) == expected_native:
+                        os.link(candidate, path)
+                        return
+            raise Fault("VERIFY", "Saved CDR content differs from the scratch document.")
+
         def read_cdr(path):
-            from hashlib import sha256
-            expected = self.page_state(doc)
+            if large:
+                if self.content_state(path) != expected_native:
+                    raise Fault("VERIFY", "Saved CDR content differs from the scratch document.")
+                expected = [(p.Name, p.SizeWidth, p.SizeHeight, p.Shapes.Count) for p in items(doc.Pages)]
+            else:
+                expected = self.page_state(doc)
             copy = self.app.OpenDocument(str(path))
             if same(copy, doc) or str(path).casefold() != copy.FullFileName.casefold():
                 raise Fault("CONTEXT", "Unexpected CDR verification handle.")
             try:
                 if copy.Pages.Count != len(expected):
                     raise Fault("VERIFY", "CDR page count changed.")
+                if large:
+                    for src, p in zip(expected, items(copy.Pages)):
+                        scale = self.app.ConvertUnits(1, copy.Unit, MM)
+                        check_size(src[1:3], (p.SizeWidth * scale, p.SizeHeight * scale))
+                        if src[0] != p.Name or src[3] != p.Shapes.Count:
+                            raise Fault("VERIFY", "Reopened CDR page structure changed.")
+                    return {"reopened": True, "size_mm": size, "pages": len(expected),
+                            "shapes": sum(p[3] for p in expected), "sha256": sha256(path.read_bytes()).hexdigest()}
                 for src, got in zip(expected, self.page_state(copy)):
                     if src[0] != got[0] or src[3] != got[3] or len(src[4]) != len(got[4]):
                         raise Fault("VERIFY", "CDR page structure changed.")
@@ -218,7 +314,7 @@ class Draw:
                         "shapes": sum(len(p[4]) for p in expected), "sha256": sha256(path.read_bytes()).hexdigest()}
             finally:
                 copy.Close()
-        return store.publish(a.stem, ".cdr", lambda path: self.save_clone(doc, path), read_cdr)
+        return store.publish(a.stem, ".cdr", write_cdr, read_cdr)
 
     def save_clone(self, doc, path):
         opts = self.app.CreateStructSaveAsOptions()

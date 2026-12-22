@@ -1,7 +1,7 @@
 """Bounded v26 vector operations on the active page of a guarded scratch document."""
 from math import isclose
 
-from .draw import bounds, check_size, items
+from .draw import bounds, check_size, items, find_top_level
 from .model import Cubic, Fault, RGBColor
 
 
@@ -12,15 +12,15 @@ def inside(page, x, y, w=0, h=0):
 
 
 def shape_by_id(doc, shape_id, *, allow_blend=False):
-    for s in items(doc.ActivePage.Shapes):
-        if s.StaticID == shape_id:
-            layer = s.Layer
-            if layer.Master or layer.IsSpecialLayer or not layer.Visible or not layer.Editable or s.Locked:
-                raise Fault("CONTEXT", "Shape is outside an editable test layer.")
-            if s.Type not in (1, 2, 3, 5, 6, 7, 23) and not (allow_blend and s.Type == 10):
-                raise Fault("SHAPE_TYPE", "Unsupported editable scratch object.")
-            return s
-    raise Fault("NOT_FOUND", "Shape ID does not exist on the owned test page.")
+    s = find_top_level(doc.ActivePage, shape_id)
+    if s is None:
+        raise Fault("NOT_FOUND", "Shape ID does not exist on the owned test page.")
+    layer = s.Layer
+    if layer.Master or layer.IsSpecialLayer or not layer.Visible or not layer.Editable or s.Locked:
+        raise Fault("CONTEXT", "Shape is outside an editable test layer.")
+    if s.Type not in (1, 2, 3, 5, 6, 7, 23) and not (allow_blend and s.Type == 10):
+        raise Fault("SHAPE_TYPE", "Unsupported editable scratch object.")
+    return s
 
 
 def color_values(c):
@@ -153,6 +153,33 @@ def native_color(app, color):
     return app.CreateCMYKColor(color.c, color.m, color.y, color.k)
 
 
+def set_fill(app, s, color):
+    if color is None:
+        s.Fill.ApplyNoFill()
+    else:
+        s.Fill.ApplyUniformFill(native_color(app, color))
+
+
+def set_outline(s, color, width_mm):
+    if color is None:
+        s.Outline.SetNoOutline()
+    else:
+        outline = s.Outline
+        outline.Type = 1  # cdrOutline
+        outline.Width = width_mm
+        if isinstance(color, RGBColor):
+            outline.Color.RGBAssign(color.r, color.g, color.b)
+        else:
+            outline.Color.CMYKAssign(color.c, color.m, color.y, color.k)
+
+
+def apply_style(app, s, a):
+    if "fill" in a.model_fields_set:
+        set_fill(app, s, a.fill.color if a.fill else None)
+    if "outline" in a.model_fields_set:
+        set_outline(s, a.outline.color if a.outline else None, a.outline.width_mm if a.outline else None)
+
+
 def apply(draw, doc, op, a, s):
     page = doc.ActivePage
     if op == "create_ellipse":
@@ -185,22 +212,9 @@ def apply(draw, doc, op, a, s):
         place(page, s, x, y)
         check_size(bounds(page, s)[2:], (a.width_mm, a.height_mm))
     elif op == "set_fill":
-        if a.color is None:
-            s.Fill.ApplyNoFill()
-        else:
-            s.Fill.ApplyUniformFill(native_color(draw.app, a.color))
+        set_fill(draw.app, s, a.color)
     elif op == "set_outline":
-        if a.color is None:
-            s.Outline.SetNoOutline()
-        else:
-            outline = s.Outline
-            outline.Type = 1  # cdrOutline
-            outline.Width = a.width_mm
-            color = a.color
-            if isinstance(color, RGBColor):
-                outline.Color.RGBAssign(color.r, color.g, color.b)
-            else:
-                outline.Color.CMYKAssign(color.c, color.m, color.y, color.k)
+        set_outline(s, a.color, a.width_mm)
     elif op == "order_shape":
         if a.position == "front":
             s.OrderToFront()
@@ -213,6 +227,8 @@ def apply(draw, doc, op, a, s):
         place(page, s, x, y)
     else:
         raise Fault("UNKNOWN_OPERATION", "Unknown vector operation.")
+    if op in {"create_path", "create_ellipse"}:
+        apply_style(draw.app, s, a)
     observed = describe(page, s)
     if op in ("set_fill", "set_outline"):
         field = "fill" if op == "set_fill" else "outline"

@@ -68,7 +68,7 @@ class Worker:
                             hr = getattr(e, "hresult", None)
                             status = "COM_ERROR" if hr is not None else "FAILED"
                             suffix = f" (0x{hr & 0xffffffff:08X})" if hr is not None else ""
-                            logging.exception("op=%s status=%s", name, status)
+                            logging.error("op=%s status=%s", name, status)
                             future.set_exception(Fault(status, "Operation failed. Inspect test state." + suffix))
                         else:
                             status = "ok"
@@ -91,7 +91,7 @@ class Worker:
 
     def close(self, *, wait=False):
         self.stop()
-        self.thread.join(timeout=5 if wait else 3)
+        self.thread.join(timeout=60 if wait else 3)
 
     def submit(self, op, args):
         future = Ticket()
@@ -111,6 +111,9 @@ class Worker:
                 timeout = self.timeout
                 if op == "publish_series" and isinstance(args, dict) and isinstance(args.get("rows"), list):
                     timeout *= max(1, min(12, len(args["rows"])))
+                if op == "create_shapes_batch":
+                    # Thousands of optional StaticIDs or native CMYK assignments cost extra COM calls.
+                    timeout *= 10
                 data = future.result(timeout)
             except TimeoutError:
                 cancelled = future.cancel()

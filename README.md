@@ -9,11 +9,13 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 71 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 72 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+
+See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
 
 ### One brief, four files
 
-In the **PRISM** test, Codex received a design brief for a 150 × 90 mm proof. It chose the tools itself and made 20 successful MCP calls.
+The **PRISM** integration test produced a 150 × 90 mm proof through 20 successful MCP calls.
 
 | The brief asked for | What survived export |
 | --- | --- |
@@ -21,7 +23,7 @@ In the **PRISM** test, Codex received a design brief for a 150 × 90 mm proof. I
 | A soft shadow and a trapezoid | The CDR retained the editable shadow and envelope. Changing each effect in a copy changed the rendered result. |
 | An editable master and three proofs | CDR, PDF, SVG and PNG. Rendering the saved CDR reproduced every RGB pixel of the 850 × 510 PNG. |
 
-See the [verification record](docs/verification.md) and the [brief used for the run](scripts/codex_prism.py).
+See the [verification record](docs/verification.md#what-was-measured-in-prism).
 
 ## Try it on Windows
 
@@ -41,7 +43,7 @@ For a live proof, run these commands in the interactive desktop session with Cor
 
 ## Connect an agent
 
-Copy the settings from the [Codex TOML](examples/clients/codex.toml) or [MCP stdio JSON](examples/clients/mcp.json) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
+Copy the settings from the [MCP stdio JSON](examples/clients/mcp.json) or adapt the [client configuration examples](examples/clients) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
 
 > Make a 120 × 80 mm ticket in a new document. Put ORBIT DAY above a blue rectangle, keep the title editable, and give me the CDR, a 144 DPI PNG and a single-page proof PDF.
 
