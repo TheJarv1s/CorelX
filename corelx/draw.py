@@ -2,7 +2,7 @@
 from math import isclose
 
 from .model import Fault
-from .tree import walk
+from .tree import MAX_PAGE_SHAPES, walk
 
 MM, PNG, RGB, CURRENT_PAGE = 3, 802, 4, 1  # VGCore 26.2 type library
 
@@ -96,7 +96,7 @@ class Draw:
         page, layer = doc.ActivePage, doc.ActiveLayer
         if (not 1 <= doc.Pages.Count <= 12 or doc.Unit != MM or doc.FullFileName or layer.Master
                 or layer.IsSpecialLayer or not layer.Editable or not layer.Visible
-                or page.Shapes.Count > 100):
+                or page.Shapes.Count > MAX_PAGE_SHAPES):
             raise Fault("CONTEXT", "Test document context changed.")
         return (page.Index, layer.Name, doc.WorldScale, str(doc.ColorContext.RGBColorProfile),
                 self.page_state(doc))

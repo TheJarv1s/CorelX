@@ -2,9 +2,12 @@
 from .model import Fault
 
 
+MAX_PAGE_SHAPES = 5000
+
+
 def walk(collection, parent=None, relation="page", budget=None, depth=0):
     if budget is None:
-        budget = [100]
+        budget = [MAX_PAGE_SHAPES]
     count = collection.Count
     if depth > 12 or count > budget[0]:
         raise Fault("LIMIT", "Test page exceeds the shape or nesting limit.")

@@ -413,6 +413,54 @@ class AssetTemplate(Args):
     asset: Stem
 
 
+class InlineOutline(Args):
+    color: RGBColor | CMYKColor | None
+    width_mm: float | None = Field(default=None, gt=0, le=20)
+
+    @model_validator(mode="after")
+    def width_with_color(self):
+        if (self.color is None) != (self.width_mm is None):
+            raise ValueError("Supply both color and width for a visible outline.")
+        return self
+
+
+class BatchStyle(Args):
+    outline: InlineOutline | None = None
+    fill: RGBColor | CMYKColor | None = None
+    apply_fill: bool = False
+    name: Label | None = None
+
+
+class BatchRect(BatchStyle, Sheet):
+    kind: Literal["rect"]
+    x_mm: Offset
+    y_mm: Offset
+    radius_mm: Offset = 0.0
+
+
+class BatchEllipse(BatchStyle, Sheet):
+    kind: Literal["ellipse"]
+    x_mm: Offset
+    y_mm: Offset
+
+
+class BatchPath(BatchStyle):
+    kind: Literal["path"]
+    start: Point
+    segments: list[Cubic | Line] = Field(min_length=1, max_length=1024)
+    closed: bool
+
+
+BatchShape = Annotated[BatchRect | BatchEllipse | BatchPath, Field(discriminator="kind")]
+
+
+class ShapesBatch(Target):
+    shapes: list[BatchShape] = Field(min_length=1, max_length=5000)
+    label: Label = "CorelX batch"
+    layer_name: Label | None = None
+    return_ids: bool = False
+
+
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
     "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": Rect,
@@ -441,6 +489,7 @@ ADVANCED = {
     "set_transparency": Transparency, "set_pen_style": Pen, "rasterize_copy": Raster,
     "bitmap_effect_copy": BitmapEffect, "replace_fields": Substitutions,
     "preflight_document": Audit, "publish_pdf": Publication, "publish_series": Series,
+    "create_shapes_batch": ShapesBatch,
 }
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
