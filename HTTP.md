@@ -68,6 +68,32 @@ $j = Invoke-RestMethod "$api/jobs" -Method Post -Headers $h -ContentType 'applic
 
 Дождитесь `succeeded` через GET. В `data` вернутся `doc_id`, `revision` и выделенная папка вывода. Следующая операция записи требует **нового ключа** и актуальной ревизии для операций с существующим листом. Если потерялся ответ на предыдущий POST, повторите его с прежним телом, экземпляром и ключом.
 
+## Работа с разрешённым CDR (0.4.0)
+
+Задайте `CORELX_HTTP_TOKEN`, как указано выше. Запустите отдельный локальный сервер, передав абсолютный путь к своему доверенному файлу (путь ниже — пример, замените его):
+
+```powershell
+.\.venv\Scripts\python.exe -m corelx.rest --activate --allow-test-write --discard-tests --cdr-file "C:/path/to/design.cdr"
+```
+
+После каждого запуска получите новый каталог через `GET /v1/operations` и используйте его `instance`. `list_assets` покажет разрешённый ID `local-cdr`. Для создания независимой рабочей копии выполните в клиентской консоли (переменные `$api` и `$h` из предыдущего раздела; токен должен соответствовать запущенному серверу):
+
+```powershell
+$catalog = Invoke-RestMethod "$api/operations" -Headers $h
+$h['X-CorelX-Instance'] = $catalog.instance
+$h['Idempotency-Key'] = [guid]::NewGuid().ToString('N')
+$j = Invoke-RestMethod "$api/jobs" -Method Post -Headers $h -ContentType 'application/json' -Body '{"operation":"open_template_copy","args":{"asset":"local-cdr"}}'
+Invoke-RestMethod "$api/jobs/$($j.id)" -Headers $h
+```
+
+Дождитесь `succeeded`, возьмите `data.doc_id` и `data.revision`. Для последующих записей используйте новый `Idempotency-Key` и актуальный document target. Не отправляйте путь к файлу через `open_template_copy`: путь разрешает только оператор на старте сервера. Для нескольких разрешённых файлов используйте `CORELX_ASSET_MANIFEST`.
+
+- `--allow-legacy-cdr` — явный допуск доверенного старого RIFF CDR; иначе соответствующий закрытый файл отклоняется.
+- `--allow-font-substitution` — явное разрешение временной подстановки отсутствующих шрифтов в копии. По умолчанию отсутствующие объявленные шрифты вызывают `TEMPLATE_FONTS`. Подстановка может изменить внешний вид; для производства установите оригинальные шрифты.
+- `sort_named_groups`, `impose_grid` и `create_shapes_batch` доступны через тот же каталог и job endpoint. `impose_grid` возвращает новый документ и отдельную ревизию; сохраняйте именно этот выходной `doc_id`. PowerClip, выход за обрезной формат и иные неподдерживаемые объекты отклоняются.
+
+Примеры аргументов и границы операций см. в [API-V26.md](API-V26.md) и [каталоге примеров](examples/README.md).
+
 ## Контракт
 
 | Запрос | Результат |

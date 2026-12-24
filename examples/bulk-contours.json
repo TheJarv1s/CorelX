@@ -1,0 +1,95 @@
+[
+  {
+    "operation": "create_document",
+    "args": {
+      "width_mm": 80,
+      "height_mm": 50
+    }
+  },
+  {
+    "operation": "create_shapes_batch",
+    "args": {
+      "doc_id": "@last",
+      "shapes": [
+        {
+          "type": "rect",
+          "x_mm": 5,
+          "y_mm": 5,
+          "width_mm": 15,
+          "height_mm": 10,
+          "fill": {
+            "color": {
+              "r": 30,
+              "g": 100,
+              "b": 220
+            }
+          },
+          "outline": null
+        },
+        {
+          "type": "ellipse",
+          "x_mm": 25,
+          "y_mm": 5,
+          "width_mm": 12,
+          "height_mm": 10,
+          "fill": {
+            "color": {
+              "c": 5,
+              "m": 65,
+              "y": 85,
+              "k": 0
+            }
+          },
+          "outline": null
+        },
+        {
+          "type": "path",
+          "start": {
+            "x_mm": 45,
+            "y_mm": 5
+          },
+          "segments": [
+            {
+              "end": {
+                "x_mm": 55,
+                "y_mm": 5
+              }
+            },
+            {
+              "end": {
+                "x_mm": 50,
+                "y_mm": 15
+              }
+            }
+          ],
+          "closed": true,
+          "fill": null,
+          "outline": {
+            "color": {
+              "r": 30,
+              "g": 40,
+              "b": 50
+            },
+            "width_mm": 0.2
+          }
+        }
+      ],
+      "return_ids": true
+    }
+  },
+  {
+    "operation": "save_as",
+    "args": {
+      "doc_id": "@last",
+      "stem": "bulk-contours"
+    }
+  },
+  {
+    "operation": "export_preview",
+    "args": {
+      "doc_id": "@last",
+      "stem": "bulk-contours",
+      "dpi": 96
+    }
+  }
+]

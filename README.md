@@ -101,4 +101,4 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 
 ## Where to go next
 
-[API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Synthetic batch examples](examples) · [Tests and verification](docs/verification.md)
+[API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
