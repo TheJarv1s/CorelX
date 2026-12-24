@@ -525,6 +525,9 @@ class Substitutions(Target):
 
 class Audit(Target):
     minimum_dpi: Dpi
+    detailed: bool = False
+    bleed_mm: float | None = Field(default=None, ge=0, le=25)
+    detail_limit: int = Field(default=100, ge=1, le=1000)
 
 
 class FontSearch(Slice):
@@ -546,6 +549,16 @@ class ImposeGrid(Target, Sheet):
     slots: list[GridSlot | None] = Field(min_length=1, max_length=144)
 
 
+class ExtendedImposeGrid(ImposeGrid):
+    bleed_mm: float = Field(default=0, ge=0, le=25, description=(
+        "Uniform artwork allowance beyond each source trim edge. The full bleed "
+        "envelope must fit each cell at 100%; margins and gaps remain clear. "
+        "Does not generate missing artwork or prepress marks."))
+    allow_powerclips: bool = Field(default=False, description=(
+        "Allow supported PowerClip trees with content locked to their frames; "
+        "verify hierarchy, lock state and all descendant bounds after transformation."))
+
+
 class SortNamedGroups(Target, Point):
     layer_name: Label | None = None
     columns: int = Field(ge=1, le=100)
@@ -557,6 +570,122 @@ class SortNamedGroups(Target, Point):
 
 class AssetTemplate(Args):
     asset: Stem
+
+
+Size = Annotated[float, Field(ge=0, le=1_000_000)]
+Kind = Annotated[int, Field(ge=0, le=10000)]
+
+
+class DiagnosticScope(Target):
+    page: int | None = Field(default=None, ge=1, le=12, description="Omit to inspect all owned document pages.")
+    offset: int = Field(default=0, ge=0, le=100000)
+    limit: int = Field(default=100, ge=1, le=100)
+
+
+class PageExtents(DiagnosticScope):
+    include_nonprintable: bool = False
+
+
+class LayerScope(DiagnosticScope):
+    include_master: bool = True
+
+
+class TextFlow(DiagnosticScope):
+    overflow_only: bool = False
+
+
+class BitmapLinks(DiagnosticScope):
+    minimum_dpi: Dpi = 300
+
+
+class CurveMetrics(DiagnosticScope):
+    shape_id: ObjectID | None = None
+    subpaths_offset: int = Field(default=0, ge=0, le=100000)
+    subpaths_limit: int = Field(default=100, ge=1, le=1000)
+
+
+class ShapeRules(DiagnosticScope):
+    kinds: list[Kind] | None = Field(default=None, min_length=1, max_length=50)
+    layer_name: str | None = Field(default=None, min_length=1, max_length=128)
+    visible: bool | None = None
+    locked: bool | None = None
+    min_width_mm: Size | None = None
+    max_width_mm: Size | None = None
+    min_height_mm: Size | None = None
+    max_height_mm: Size | None = None
+    recursive: bool = True
+
+    @model_validator(mode="after")
+    def valid_filters(self):
+        if self.kinds is not None and len(set(self.kinds)) != len(self.kinds):
+            raise ValueError("Shape types must be distinct.")
+        for low, high in ((self.min_width_mm, self.max_width_mm),
+                          (self.min_height_mm, self.max_height_mm)):
+            if low is not None and high is not None and low > high:
+                raise ValueError("Minimum dimension exceeds maximum.")
+        return self
+
+
+Shift = Annotated[float, Field(ge=-2000, le=2000)]
+LayerTitle = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class ExtractClip(ObjectTarget):
+    offset_x_mm: Shift = 0.0
+    offset_y_mm: Shift = 0.0
+
+
+class RepositionClip(ObjectTarget):
+    offset_x_mm: Shift
+    offset_y_mm: Shift
+
+
+class FitFrame(ObjectTarget):
+    min_size_pt: float = Field(ge=1, le=300)
+
+
+class LinkFrames(ObjectTarget):
+    target_id: ObjectID
+    mode: Literal["link", "unlink"]
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if self.shape_id == self.target_id:
+            raise ValueError("Select two distinct frames.")
+        return self
+
+
+class ResizePage(PageNumber, Sheet):
+    pass
+
+
+class MovePage(PageNumber):
+    target_page: int = Field(ge=1, le=12)
+
+
+class LayerState(Target):
+    layer_name: LayerTitle
+    visible: bool | None = None
+    printable: bool | None = None
+    editable: bool | None = None
+
+    @model_validator(mode="after")
+    def some_change(self):
+        if all(v is None for v in (self.visible, self.printable, self.editable)):
+            raise ValueError("Supply at least one layer flag.")
+        return self
+
+
+class ReorderLayer(Target):
+    layer_name: LayerTitle
+    reference_layer: LayerTitle
+    position: Literal["above", "below"]
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if self.layer_name == self.reference_layer:
+            raise ValueError("Select two distinct layers.")
+        return self
 
 
 MODELS = {
@@ -587,11 +716,28 @@ ADVANCED = {
     "set_transparency": Transparency, "set_pen_style": Pen, "rasterize_copy": Raster,
     "bitmap_effect_copy": BitmapEffect, "replace_fields": Substitutions,
     "preflight_document": Audit, "publish_pdf": Publication, "publish_series": Series,
-    "impose_grid": ImposeGrid, "sort_named_groups": SortNamedGroups,
+    "impose_grid": ExtendedImposeGrid, "sort_named_groups": SortNamedGroups,
 }
+DIAGNOSTIC_MODELS = {
+    "inspect_page_extents": PageExtents, "inspect_layers": LayerScope,
+    "inspect_text_flow": TextFlow, "inspect_powerclips": DiagnosticScope,
+    "inspect_color_usage": DiagnosticScope, "inspect_bitmap_links": BitmapLinks,
+    "inspect_curve_metrics": CurveMetrics, "find_shapes_by_rules": ShapeRules,
+}
+CDR_EDIT_MODELS = {
+    "extract_powerclip_copy": ExtractClip, "reposition_powerclip_content": RepositionClip,
+    "fit_text_to_frame": FitFrame, "link_text_frames": LinkFrames,
+    "resize_page": ResizePage, "move_page": MovePage,
+    "set_layer_state": LayerState, "reorder_layer": ReorderLayer,
+}
+ADVANCED.update(CDR_EDIT_MODELS)
+ADVANCED.update(DIAGNOSTIC_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
 READ.update({"document_tree", "list_assets", "list_fonts", "inspect_nodes", "preflight_document"})
+
+
+READ.update(DIAGNOSTIC_MODELS)
 
 
 def validate(op, args, write):

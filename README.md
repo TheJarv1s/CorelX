@@ -1,5 +1,7 @@
 # CorelX
 
+> **Unreleased development:** the local prepress roadmap adds 16 operations and extends imposition/preflight. See [development contracts](docs/roadmap-19.md). The published v0.4.0 release below remains the 74-operation baseline.
+
 [![Offline tests on main](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml?query=branch%3Amain)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-218739)](LICENSE)

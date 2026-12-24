@@ -1,4 +1,4 @@
-from . import layout, publication, graphics, vectors, effects, editorial, shaping, sheet
+from . import cdr_edits, diagnostics, layout, publication, graphics, vectors, effects, editorial, shaping, sheet
 
 
 HANDLERS = {fn.__name__: fn for fn in (
@@ -17,6 +17,8 @@ HANDLERS = {fn.__name__: fn for fn in (
     layout.rasterize_copy, layout.bitmap_effect_copy, publication.preflight_document,
     publication.publish_pdf, publication.publish_series, publication.replace_fields,
 )}
+HANDLERS.update(diagnostics.HANDLERS)
+HANDLERS.update(cdr_edits.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
 DESCRIPTIONS.update(impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
                     list_assets="List approved session asset IDs and kinds, including saved CDR templates.",

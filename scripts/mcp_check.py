@@ -14,6 +14,8 @@ from release_checks import RELEASE_WRITE, release_checks
 from suite_checks import SUITE_READ, SUITE_WRITE, suite_checks
 
 ROOT = Path(__file__).absolute().parents[1]
+# Permit direct execution from scripts/ while checking the live catalog.
+sys.path.insert(0, str(ROOT))
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
 WRITE = {"create_document", "create_rectangle", "create_text", "save_as", "export_preview", "export_pdf"}
 WRITE.update({"create_shapes_batch", "create_ellipse", "create_path", "move_shape", "duplicate_shape", "resize_shape",
@@ -38,10 +40,11 @@ async def connection(params, write, outcomes):
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         init = await client.initialize()
         tools = (await client.list_tools()).tools
-        assert {t.name for t in tools} == READ | WRITE
+        from corelx.model import MODELS, READ as CURRENT_READ
+        assert {t.name for t in tools} == set(MODELS)
         for t in tools:
             assert t.inputSchema["type"] == "object" and t.inputSchema["additionalProperties"] is False
-            assert t.annotations.readOnlyHint == (t.name in READ)
+            assert t.annotations.readOnlyHint == (t.name in CURRENT_READ)
         print(init.protocolVersion, init.serverInfo.name, len(tools), "write" if write else "read-only")
 
         async def call(name, args, expected=None):

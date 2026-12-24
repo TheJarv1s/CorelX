@@ -45,7 +45,7 @@ def batch_input(value, write):
         has_shape = op in EDITS or op in {"create_rectangle", "create_text", "inspect_owned_shape",
             "move_to_layer", "group_shapes", "name_shape", "import_asset", "powerclip", "create_paragraph",
             "format_text", "move_node", "boolean_shapes", "offset_contour", "gradient_fill",
-            "set_transparency", "set_pen_style", "rasterize_copy", "bitmap_effect_copy"}
+            "set_transparency", "set_pen_style", "rasterize_copy", "bitmap_effect_copy", "fit_text_to_frame"}
         if op in {"create_document", "open_template_copy"} or "doc_id" in params:
             has_target = True
     return value

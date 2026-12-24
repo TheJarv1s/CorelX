@@ -1,5 +1,6 @@
 """Grid imposition and alphabetical placement of names on owned documents."""
 from itertools import accumulate
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unicodedata import normalize
@@ -20,6 +21,7 @@ def rotated_box(x, y, w, h, frame_w, frame_h, angle):
 
 
 def grid_plan(a, page_sizes):
+    bleed = getattr(a, "bleed_mm", 0)
     capacity = a.rows * a.columns
     cell_w = (a.width_mm - 2 * a.margin_x_mm - (a.columns - 1) * a.gap_x_mm) / a.columns
     cell_h = (a.height_mm - 2 * a.margin_y_mm - (a.rows - 1) * a.gap_y_mm) / a.rows
@@ -35,8 +37,8 @@ def grid_plan(a, page_sizes):
             raise Fault("NOT_FOUND", f"Source page {slot.page} does not exist.")
         width, height = page_sizes[slot.page]
         _, _, rw, rh = rotated_box(0, 0, width, height, width, height, slot.rotation_deg)
-        if rw > cell_w + 0.0001 or rh > cell_h + 0.0001:
-            raise Fault("BOUNDS", f"Source page {slot.page} does not fit its cell at 100%.")
+        if rw + 2 * bleed > cell_w + 0.0001 or rh + 2 * bleed > cell_h + 0.0001:
+            raise Fault("BOUNDS", f"Source page {slot.page} trim and bleed do not fit its cell at 100%.")
         sheet, position = divmod(index, capacity)
         row, col = divmod(position, a.columns)
         x = a.margin_x_mm + col * (cell_w + a.gap_x_mm) + (cell_w - rw) / 2
@@ -45,8 +47,48 @@ def grid_plan(a, page_sizes):
     return plan
 
 
-def page_art(app, page):
-    """Get visible printable page artwork and validate the plain-artwork scope."""
+def artwork_within_allowance(box, size, bleed):
+    x, y, w, h = box
+    pw, ph = size
+    return (all(isfinite(v) for v in box) and min(w, h) >= 0
+            and min(x, y) >= -bleed - 0.02 and x + w <= pw + bleed + 0.02
+            and y + h <= ph + bleed + 0.02)
+
+
+def printed_bounds(page, shapes):
+    # IVGShapeRange.GetBoundingBox(x, y, width, height, UseOutline=True)
+    # returns lower-left document coordinates; translate to page top-left.
+    x, y, w, h = shapes.GetBoundingBox(0., 0., 0., 0., True)
+    return (x - page.LeftX, page.TopY - y - h, w, h)
+
+
+def artwork_signature(page, art):
+    """Use structural paths rather than unstable IDs to compare copied trees."""
+    seen, rows = {}, []
+    for shape, sid, kind, parent, relation in walk(art):
+        if sid in seen or (parent is not None and parent not in seen):
+            raise Fault("VERIFY", "Ambiguous copied artwork tree.")
+        clip = shape.PowerClip
+        rows.append((kind, shape.Name, seen.get(parent), relation,
+                     None if clip is None else bool(clip.ContentsLocked),
+                     bounds(page, shape)))
+        seen[sid] = len(rows) - 1
+    return tuple(rows)
+
+
+def verify_artwork(before, after, size, rotation, trim):
+    """Verify every copied frame and its children; never trust an aggregate box alone."""
+    if len(before) != len(after):
+        raise Fault("VERIFY", "Copied artwork object count changed.")
+    for src, dst in zip(before, after):
+        if src[:-1] != dst[:-1]:
+            raise Fault("VERIFY", "Copied artwork hierarchy, name, type, or lock state changed.")
+        x, y, w, h = rotated_box(*src[-1], *size, rotation)
+        check_size(dst[-1], (trim[0] + x, trim[1] + y, w, h))
+
+
+def page_art(app, page, *, allow_powerclips=False):
+    """Get visible printable artwork and validate every nested object."""
     if page.Background and page.PrintExportBackground:
         raise Fault("IMPOSE_CONTENT", f"Page {page.Index} has a printable background. Use ordinary page artwork.")
     art = app.CreateShapeRange()
@@ -58,8 +100,10 @@ def page_art(app, page):
             problem = None
             if kind not in {1, 2, 3, 4, 5, 6, 7} and not (kind == 0 and inert_marker(s)):
                 problem = f"unsupported type {kind}"
-            elif s.PowerClip is not None:
+            elif s.PowerClip is not None and not allow_powerclips:
                 problem = "PowerClip"
+            elif s.PowerClip is not None and (kind not in {1, 2, 3} or not s.PowerClip.ContentsLocked):
+                problem = "unsupported or unlocked PowerClip"
             elif s.Locked:
                 problem = "locked artwork"
             elif s.Effects.Count:
@@ -115,20 +159,26 @@ def build_grid(app, doc, sizes, plan, a):
     source_count = len(sizes)
     if any(page.Layers.Count > 32 for page in items(doc.Pages)):
         raise Fault("LIMIT", "Source exceeds the layer budget.")
+    bleed = getattr(a, "bleed_mm", 0)
+    allow_powerclips = getattr(a, "allow_powerclips", False)
+    extensions = bool(bleed or allow_powerclips)
     ranges = {}
     for page_number in {slot.page for sheet in plan for _, slot, _ in sheet}:
         page = doc.Pages.Item(page_number)
         page.Activate()
-        art, total = page_art(app, page)
+        art, total = page_art(app, page, allow_powerclips=allow_powerclips)
         box = bounds(page, art) if art.Count else None
-        if box:
-            x, y, w, h = box
+        print_box = printed_bounds(page, art) if box is not None and extensions else box
+        signature = artwork_signature(page, art) if box is not None and allow_powerclips else ()
+        if print_box is not None:
+            x, y, w, h = print_box
             pw, ph = sizes[page_number]
-            if min(x, y) < -0.02 or x + w > pw + 0.02 or y + h > ph + 0.02:
-                raise Fault("BOUNDS", f"Page {page_number} has artwork outside its trim area. "
+            if not artwork_within_allowance(print_box, (pw, ph), bleed):
+                raise Fault("BOUNDS", f"Page {page_number} has artwork outside its trim area"
+                            f"{' and allowed bleed' if bleed else ''}. "
                             f"Artwork (x, y, width, height) in mm: ({x:.3f}, {y:.3f}, {w:.3f}, {h:.3f}). "
                             f"Page size: {pw:.3f} x {ph:.3f} mm.")
-        ranges[page_number] = art, total, box
+        ranges[page_number] = art, total, box, print_box, signature
     for slots in plan:
         if sum(ranges[slot.page][1] for _, slot, _ in slots) > PAGE_SHAPES:
             raise Fault("LIMIT", "Imposed sheet exceeds the shape budget.")
@@ -141,7 +191,7 @@ def build_grid(app, doc, sizes, plan, a):
         output.Background = 0  # cdrPageBackgroundNone
         check_size((output.SizeWidth, output.SizeHeight), (a.width_mm, a.height_mm))
         for index, slot, cell in slots:
-            source, _, box = ranges[slot.page]
+            source, _, box, print_box, signature = ranges[slot.page]
             if box:
                 pasted = source.CopyToLayer(output.ActiveLayer)
                 if pasted.Count != source.Count:
@@ -153,8 +203,20 @@ def build_grid(app, doc, sizes, plan, a):
                 bx, by, _, _ = bounds(output, pasted)
                 pasted.Move(target[0] - bx, by - target[1])
                 check_size(bounds(output, pasted), target)
-            results.append({"sheet": sheet_no, "slot": index, "source_page": slot.page,
-                            "rotation_deg": slot.rotation_deg, "trim_mm": cell})
+                if extensions:
+                    x, y, w, h = rotated_box(*print_box, *sizes[slot.page], slot.rotation_deg)
+                    check_size(printed_bounds(output, pasted), (cell[0] + x, cell[1] + y, w, h))
+                if signature:
+                    verify_artwork(signature, artwork_signature(output, pasted), sizes[slot.page],
+                                   slot.rotation_deg, cell)
+            placed = {"sheet": sheet_no, "slot": index, "source_page": slot.page,
+                      "rotation_deg": slot.rotation_deg, "trim_mm": cell}
+            if bleed:
+                x, y, w, h = cell
+                placed.update(bleed_mm=bleed, bleed_envelope_mm=(x-bleed, y-bleed, w+2*bleed, h+2*bleed))
+            if allow_powerclips:
+                placed["powerclip_count"] = sum(row[4] is not None for row in signature)
+            results.append(placed)
     # Remove source pages from the staging document only.
     for index in range(source_count, 0, -1):
         doc.Pages.Item(index).Delete()

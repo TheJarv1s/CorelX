@@ -78,7 +78,12 @@ class Service:
             record.blocked = True
             try:
                 result = HANDLERS[op](ctx, a)
-            except Fault:
+            except Fault as exc:
+                # The geometry baseline does not fingerprint all text and layer
+                # properties. An error after a new command group started must
+                # never make the lease appear safely editable.
+                if exc.code == "MUTATION_UNCERTAIN":
+                    raise
                 # A rejected precondition is recoverable only if COM confirms the original state.
                 self.draw.guard(record.doc, record.state)
                 record.blocked = False

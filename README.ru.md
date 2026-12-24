@@ -1,5 +1,7 @@
 # CorelX
 
+> **Неопубликованная разработка:** локальная итерация предпечати добавляет 16 инструментов и расширяет спуск полос/предпечатную проверку. См. [контракты разработки](docs/roadmap-19.md). Опубликованный релиз v0.4.0 ниже остаётся базой из 74 операций.
+
 [![Автономные тесты в main](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml?query=branch%3Amain)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
 [![Лицензия MIT](https://img.shields.io/badge/License-MIT-218739)](LICENSE)

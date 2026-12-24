@@ -52,7 +52,11 @@ def audit(doc, minimum_dpi):
 
 def preflight_document(c, a):
     """Report document profiles, fonts, colors, overflow and bitmap DPI against the supplied threshold."""
-    return audit(c.doc, a.minimum_dpi)
+    report = audit(c.doc, a.minimum_dpi)
+    if a.detailed:
+        from .preflight_details import detail_report
+        report["details"] = detail_report(c.doc, a.bleed_mm, a.detail_limit)
+    return report
 
 
 def pdf_fonts(pages):
