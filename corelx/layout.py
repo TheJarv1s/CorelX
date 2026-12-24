@@ -21,21 +21,24 @@ def shape(doc, sid, kinds=None):
     return s
 
 
-def row(p, s):
-    data = {"shape_id": s.StaticID, "type": s.Type, "name": s.Name, "layer": s.Layer.Name,
-            "bounds_mm": bounds(p, s)}
-    if s.Type == 9:
+def row(p, s, *, sid=None, kind=None, origin=None):
+    if origin is None:
+        origin = p.LeftX, p.TopY
+    data = {"shape_id": s.StaticID if sid is None else sid, "type": s.Type if kind is None else kind,
+            "name": s.Name, "layer": s.Layer.Name,
+            "bounds_mm": (s.LeftX - origin[0], origin[1] - s.TopY, s.SizeWidth, s.SizeHeight)}
+    if data["type"] == 9:
         g = s.Guide
         if g.Type in (0, 1):
             vertical = g.Type == 1
             data.update(orientation="vertical" if vertical else "horizontal",
                         position_mm=g.Point1X - p.LeftX if vertical else p.TopY - g.Point1Y,
                         printable=bool(s.Layer.Printable))
-    if s.Type == 23:
+    if data["type"] == 23:
         definition = s.Symbol.Definition
         data.update(symbol=definition.Name, instance_count=definition.InstanceCount,
                     local=not (definition.Linked or definition.HasLinks))
-    if s.Type == 10:
+    if data["type"] == 10:
         data.update(blend_info(s))
     return data
 
@@ -109,10 +112,11 @@ def document_tree(c, a):
     """Read pages, local layers and the parent IDs of grouped and clipped shapes."""
     pages = []
     for p in items(c.doc.Pages):
+        origin = p.LeftX, p.TopY
         pages.append({"page": p.Index, "name": p.Name, "size_mm": [p.SizeWidth, p.SizeHeight],
                       "layers": [l.Name for l in items(p.Layers) if not l.IsSpecialLayer],
-                      "shapes": [{**row(p, s), "parent_id": parent, "relation": rel}
-                                 for s, _, _, parent, rel in walk(p.Shapes)]})
+                      "shapes": [{**row(p, s, sid=sid, kind=kind, origin=origin), "parent_id": parent, "relation": rel}
+                                 for s, sid, kind, parent, rel in walk(p.Shapes)]})
     return {"active_page": c.doc.ActivePage.Index, "pages": pages}
 
 

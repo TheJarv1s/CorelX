@@ -531,6 +531,30 @@ class FontSearch(Slice):
     query: str = Field(default="", max_length=64)
 
 
+class GridSlot(Args):
+    page: int = Field(ge=1, le=12)
+    rotation_deg: Literal[0, 90, 180, 270] = 0
+
+
+class ImposeGrid(Target, Sheet):
+    rows: int = Field(ge=1, le=12)
+    columns: int = Field(ge=1, le=12)
+    margin_x_mm: Offset = 0
+    margin_y_mm: Offset = 0
+    gap_x_mm: Offset = 0
+    gap_y_mm: Offset = 0
+    slots: list[GridSlot | None] = Field(min_length=1, max_length=144)
+
+
+class SortNamedGroups(Target, Point):
+    layer_name: Label | None = None
+    columns: int = Field(ge=1, le=100)
+    gap_x_mm: Offset = 0
+    gap_y_mm: Offset = 0
+    order: Literal["ascending", "descending"] = "ascending"
+    return_order: bool = False
+
+
 class AssetTemplate(Args):
     asset: Stem
 
@@ -563,6 +587,7 @@ ADVANCED = {
     "set_transparency": Transparency, "set_pen_style": Pen, "rasterize_copy": Raster,
     "bitmap_effect_copy": BitmapEffect, "replace_fields": Substitutions,
     "preflight_document": Audit, "publish_pdf": Publication, "publish_series": Series,
+    "impose_grid": ImposeGrid, "sort_named_groups": SortNamedGroups,
 }
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}

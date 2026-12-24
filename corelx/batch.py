@@ -7,7 +7,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 
 from . import editing
-from .draw import bounds, check_size, items, same
+from .draw import Draw, bounds, check_size, items, same
 from .model import BatchPath, CMYKColor, Cubic, Fault, PAGE_SHAPES, ShapeList
 from .storage import plain
 
@@ -192,7 +192,7 @@ def create(service, record, a):
             doc.EndCommandGroup()
             if same(app.ActiveDocument, doc) and page.Shapes.Count != count:
                 doc.Undo()
-            if same(app.ActiveDocument, doc) and draw.snapshot(doc) == record.state:
+            if same(app.ActiveDocument, doc) and Draw.matches_snapshot(record.state, draw.snapshot(doc)):
                 doc.Dirty = False
                 record.blocked = False
                 raise Fault("BATCH_FAILED", "Batch failed. Original document state verified; zero shapes committed.") from None

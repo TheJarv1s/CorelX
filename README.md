@@ -9,9 +9,18 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 72 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 74 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 0.4.0
+
+- Open an explicitly approved local CDR without requiring it to be already open, and work on an independent copy.
+- Sort named top-level groups (including Cyrillic names) and impose pages into editable sheets with explicit order, rotation and empty slots.
+- Faster verified saving: median Raspberry Pi sheet save/reopen **60.080 → 6.634 s (89% less time)** across five before/after MCP sessions; median end-to-end cycle 371.157 → 118.313 s.
+- **83 offline tests and all 74 MCP operations verified** on CorelDRAW 26.2.0.170; eight real source drawings unchanged.
+
+Known limits: grid imposition rejects unsupported content such as PowerClip and objects beyond the trim area; missing fonts require explicit temporary substitution and can change rendering. PDF proofs are not production-approved without the print provider's acceptance. See [measurements and limitations](docs/verification.md#verified-save-performance-040).
 
 ### One brief, four files
 
@@ -73,10 +82,20 @@ Use `--list` to discover the catalog and `--schema` to inspect one operation wit
 .\.venv\Scripts\python.exe -m corelx publish_series --schema
 ```
 
+## Work with a saved CDR
+
+Start the local MCP server with `--allow-test-write` and `--cdr-file C:/path/to/design.cdr` to approve one trusted file. The agent can call `open_template_copy` with `asset: "local-cdr"`. For multiple approved files, use `CORELX_ASSET_MANIFEST`. A supported modern CDR can be closed when the copy is created. For a trusted RIFF drawing, opt in with `--allow-legacy-cdr`. Temporary font substitutions require `--allow-font-substitution`. CorelX embeds ICC profiles and checks RGB and CMYK after reopening the saved copy.
+
+- `sort_named_groups` sorts the named top-level groups on a layer into rows, keeping their members and sizes. It uses object names and supports Cyrillic, including Ё after Е.
+- `impose_grid` places source pages at 100% in a new editable document. Supply sheet dimensions, margins, gaps and ordered slots. Slots can be empty, repeated or rotated. Export the returned document with `save_as` and `publish_pdf`.
+
+See the [request examples and scope](API-V26.md#готовые-cdr-сортировка-и-спуск-по-сетке).
+
 ## Operating boundaries
 
 - CorelX starts read-only. Write operations require a document created by the current service and its current revision. Keep a multi-step edit in one MCP connection, CLI batch or HTTP service.
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
+- For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
 - The adapter is a prototype tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
 

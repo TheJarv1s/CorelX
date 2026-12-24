@@ -6,11 +6,11 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
-from .draw import Draw, items, same
-from . import batch, editing
+from .draw import Draw, MM, items, same, profiles, verify_profiles
+from . import batch, editing, sheet
 from .advanced import HANDLERS
-from .assets import Assets, read_local
-from .tree import walk
+from .assets import Assets, closed_cdr, declared_fonts, read_local
+from .tree import inert_marker, walk
 from .model import Fault, PAGE_SHAPES, READ, validate
 from .storage import Storage, plain
 
@@ -25,14 +25,17 @@ class TestDocument:
 
 
 class Service:
-    def __init__(self, *, write=False, activate=False, discard=False, factory=Draw, root=None):
+    def __init__(self, *, write=False, activate=False, discard=False, factory=Draw, root=None, cdr_file=None,
+                 allow_legacy=False, allow_fonts=False):
         self.write, self.discard = write, discard
         self.mode = "activate" if activate else "attach"
         self.factory = factory
         self.store = Storage(root or Path(__file__).absolute().parents[1] / "test-output")
         self.adapter = None
         self.documents = {}
-        self.assets = Assets()
+        self.assets = Assets(cdr_file)
+        self.allow_legacy = allow_legacy and cdr_file is not None
+        self.allow_fonts = allow_fonts
         self.templates = {}
         self.fonts = None
 
@@ -62,6 +65,8 @@ class Service:
         if op == "open_template_copy":
             return self.open_template(a.asset)
         record = self.target(a)
+        if op == "impose_grid":
+            return sheet.impose(self, record, a)
         if op == "create_shapes_batch":
             return batch.create(self, record, a)
         if op in HANDLERS:
@@ -107,33 +112,7 @@ class Service:
         if len(self.documents) >= 12:
             raise Fault("LIMIT", "Test document limit reached.")
         if key in self.assets.open_cdr:
-            path = self.assets.open_cdr[key]
-            plain(path)
-            matches = []
-            for d in self.draw.app.Documents:
-                opened = Path(d.FullFileName)
-                if opened.is_absolute() and opened.drive.casefold() == path.drive.casefold():
-                    # Corel may return the Windows 8.3 spelling for an open file.
-                    if opened.exists() and opened.samefile(path):
-                        matches.append(d)
-            if len(matches) != 1 or matches[0].Dirty:
-                raise Fault("TEMPLATE", "Open the approved saved template in Corel first; save any pending changes yourself.")
-            source = matches[0]
-            if not 1 <= source.Pages.Count <= 12:
-                raise Fault("LIMIT", "Template page limit exceeded.")
-            for page in [source.MasterPage, *items(source.Pages)]:
-                for s, _, kind, *_ in walk(page.Shapes):
-                    if kind == 9 and not s.Layer.Master and s.Layer.IsSpecialLayer and not s.Layer.Printable:
-                        continue
-                    if kind not in {1, 2, 3, 5, 6, 7} or (kind == 5 and s.Bitmap.ExternallyLinked):
-                        raise Fault("TEMPLATE", "Template contains unsupported or externally linked artwork.")
-            directory = self.store.directory()
-            with TemporaryDirectory(dir=directory) as tmp:
-                # Clone() alone creates a windowless document in v26. Serialize
-                # the checked clone without embedded VBA, then create a visible copy.
-                private = Path(tmp) / "template.cdr"
-                self.draw.save_clone(source, private)
-                return self.open_private_copy(private, directory)
+            return self.open_operator_cdr(self.assets.open_cdr[key])
         if key not in self.templates:
             raise Fault("ASSET", "Expected an approved CDR template ID.")
         path, digest = self.templates[key]
@@ -146,13 +125,86 @@ class Service:
             private.write_bytes(data)
             return self.open_private_copy(private, directory)
 
-    def open_private_copy(self, path, directory):
+    def open_operator_cdr(self, path):
+        plain(path)
+        if not path.is_file():
+            raise Fault("ASSET", "Approved CDR file is missing.")
+        matches = []
+        for doc in self.draw.app.Documents:
+            opened = Path(doc.FullFileName)
+            if opened.is_absolute() and opened.drive.casefold() == path.drive.casefold():
+                # Corel may return the Windows 8.3 spelling for an open file.
+                if opened.exists() and opened.samefile(path):
+                    matches.append(doc)
+        if len(matches) > 1 or (matches and matches[0].Dirty):
+            raise Fault("TEMPLATE", "Close extra views or save the approved CDR yourself before copying it.")
+        directory = self.store.directory()
+        with TemporaryDirectory(dir=directory) as tmp:
+            private = Path(tmp) / "template.cdr"
+            missing = []
+            if matches:
+                self.check_template(matches[0])
+                self.draw.save_clone(matches[0], private)
+            else:
+                data = closed_cdr(path, allow_legacy=self.allow_legacy and path == self.assets.open_cdr.get("local-cdr"))
+                fonts = declared_fonts(data)
+                if fonts:
+                    installed = {name.casefold() for name in self.installed_fonts()}
+                    missing = sorted(f for f in fonts if f.casefold() not in installed)
+                    if missing and not self.allow_fonts:
+                        raise Fault("TEMPLATE_FONTS", "Unavailable declared fonts: " + ", ".join(missing[:8])
+                                    + ". Install them or explicitly allow temporary substitution.")
+                private.write_bytes(data)
+            expected = profiles(matches[0]) if matches else None
+            app = self.draw.app
+            if not missing:
+                return self.open_private_copy(private, directory, check=True, expected_profiles=expected)
+            prior = app.PanoseMatching
+            try:
+                app.PanoseMatching = 1  # cdrPanoseTemporary on CorelDRAW v26
+                result = self.open_private_copy(private, directory, check=True, expected_profiles=expected)
+                return {**result, "missing_fonts": missing, "font_substitution": "temporary"}
+            finally:
+                app.PanoseMatching = prior
+
+    @staticmethod
+    def check_template(doc):
+        if not 1 <= doc.Pages.Count <= 12:
+            raise Fault("LIMIT", "Approved CDR exceeds the 12-page template limit.")
+        for page in [doc.MasterPage, *items(doc.Pages)]:
+            if page.Layers.Count > 32:
+                raise Fault("LIMIT", "Approved CDR exceeds 32 layers on a page.")
+            for shape, sid, kind, *_ in walk(page.Shapes):
+                if kind == 9 and not shape.Layer.Master and shape.Layer.IsSpecialLayer and not shape.Layer.Printable:
+                    continue
+                if kind == 5 and shape.Bitmap.ExternallyLinked:
+                    raise Fault("TEMPLATE_LINK", f"Page {page.Index}, shape {sid}. Embed the linked bitmap before copying.")
+                if kind == 0 and inert_marker(shape, doc.Application.ConvertUnits(1, doc.Unit, MM)):
+                    continue
+                if kind not in {1, 2, 3, 4, 5, 6, 7}:
+                    raise Fault("TEMPLATE_TYPE", f"Page {page.Index}, shape {sid}, unsupported type {kind}. Inspect this object in CorelDRAW.")
+
+    def staged_document(self, path):
         app = self.draw.app
+        existing = list(app.Documents)
         copy = app.OpenDocumentAsCopy(str(path), app.CreateStructOpenOptions())
-        if copy.FullFileName or not same(copy, app.ActiveDocument):
+        if copy.FullFileName or any(same(copy, doc) for doc in existing) or not same(copy, app.ActiveDocument):
             raise Fault("CONTEXT", "Expected an active independent unsaved document.")
-        copy.Unit = 3
-        return self.register(copy, directory)
+        return copy
+
+    def open_private_copy(self, path, directory, *, check=False, expected_profiles=None):
+        copy = self.staged_document(path)
+        try:
+            if expected_profiles is not None:
+                verify_profiles(copy, expected_profiles)
+            if check:
+                self.check_template(copy)
+            copy.Unit = MM
+            return self.register(copy, directory)
+        except Exception:
+            copy.Dirty = False
+            copy.Close()
+            raise
 
     def target(self, a):
         record = self.documents.get(a.doc_id)
@@ -180,11 +232,18 @@ class Service:
         elif op in editing.EDITS:
             result = editing.apply(self.draw, rec.doc, op, a, shape)
         elif suffix:
-            result = self.draw.output(rec.doc, rec.files, op, a)
+            result = self.draw.output(rec.doc, rec.files, op, a, state=rec.state)
             if op == "save_as":
                 key = "t-" + uuid4().hex
                 self.templates[key] = (Path(result["path"]), result["sha256"])
                 result["template_asset"] = key
+                if isinstance(rec.state[-1], tuple):
+                    # Draw.output verified both the reopened copy and the
+                    # original full-tree baseline before atomic publication.
+                    # Retain that baseline; no extra COM traversal or rebase.
+                    rec.revision += 1
+                    rec.blocked = False
+                    return {**result, "doc_id": a.doc_id, "revision": rec.revision}
         else:
             raise Fault("UNKNOWN_OPERATION", "Unknown operation.")
         return self.finish(rec, a, result)

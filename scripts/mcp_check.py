@@ -10,6 +10,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 from pypdf import PdfReader
+from release_checks import RELEASE_WRITE, release_checks
 from suite_checks import SUITE_READ, SUITE_WRITE, suite_checks
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -18,13 +19,13 @@ WRITE = {"create_document", "create_rectangle", "create_text", "save_as", "expor
 WRITE.update({"create_shapes_batch", "create_ellipse", "create_path", "move_shape", "duplicate_shape", "resize_shape",
               "rotate_shape", "set_fill", "set_outline", "order_shape", "edit_text"})
 READ.update(SUITE_READ)
-WRITE.update(SUITE_WRITE)
+WRITE.update(SUITE_WRITE | RELEASE_WRITE)
 
 
 @asynccontextmanager
-async def session(write, outcomes, env=None):
+async def session(write, outcomes, env=None, extra=()):
     flags = ["--allow-test-write", "--discard-tests"] if write else []
-    params = StdioServerParameters(command=sys.executable, args=["-m", "corelx.mcp_server", "--activate", *flags],
+    params = StdioServerParameters(command=sys.executable, args=["-m", "corelx.mcp_server", "--activate", *flags, *extra],
                                    cwd=str(ROOT), env=env)
     # Give the STA time to verify and release several test documents after stdin closes.
     with patch("mcp.client.stdio.PROCESS_TERMINATION_TIMEOUT", 60):
@@ -223,6 +224,7 @@ async def main():
     async with session(False, outcomes) as call:
         assert await documents(call) == before
     report["extended"] = await suite_checks(session, outcomes)
+    report["release_040"] = await release_checks(session, documents, outcomes)
     for name in sorted(READ | WRITE):
         assert "OK" in outcomes[name] and set(outcomes[name]) - {"OK", "READ_ONLY"}, name
         report["confirmed"].append(name)

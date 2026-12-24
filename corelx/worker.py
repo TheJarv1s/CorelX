@@ -28,6 +28,11 @@ class Ticket(Future):
     started_at = None
 
 
+LONG_OPERATIONS = {"open_template_copy", "impose_grid", "sort_named_groups", "document_tree",
+                   "preflight_document", "save_as", "export_preview", "export_pdf", "export_svg",
+                   "publish_pdf", "publish_series", "create_shapes_batch"}
+
+
 class Worker:
     def __init__(self, make_service=Service, apartment=Apartment, timeout=60):
         self.queue = Queue(32)
@@ -117,6 +122,12 @@ class Worker:
                 data = future.result(timeout)
             except TimeoutError:
                 cancelled = future.cancel()
+                if op in LONG_OPERATIONS:
+                    if cancelled:
+                        raise Fault("TIMEOUT", "Queued request cancelled.")
+                    # An in-flight COM call can still publish files. Keep the STA and return its actual outcome.
+                    logging.info("op=%s status=WAITING_FOR_COM", op)
+                    return {"ok": True, "data": future.result()}
                 self.stop()
                 raise Fault("TIMEOUT", "Queued request cancelled." if cancelled else
                             "In-flight result unknown. Inspect CorelDRAW before retrying.")

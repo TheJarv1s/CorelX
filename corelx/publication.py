@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from pypdf import PdfReader
 from PIL import ImageCms
 
-from .draw import check_size, items, same
+from .draw import check_size, items, same, profiles, verify_profiles
 from .model import Fault
 from .tree import walk
 
@@ -232,6 +232,7 @@ def publish_series(c, a):
                 if same(candidate, c.doc) or candidate.FullFileName or not same(candidate, c.app.ActiveDocument):
                     raise Fault("CONTEXT", "Expected an active unsaved independent copy.")
                 clone = candidate
+                verify_profiles(clone, profiles(c.doc))
                 clone.Unit = 3
                 substitute(clone, r.fields)
                 result = publish(clone, c.files, r.stem, a.profile)

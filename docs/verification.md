@@ -4,9 +4,41 @@
 
 | Check | Recorded result | Environment |
 | --- | --- | --- |
+| Offline unit suite, v0.4.0 | 83 tests passed | Python 3.12.13, no CorelDRAW connection required |
+| MCP operation matrix, v0.4.0 | All 74 tools returned a successful result and passed expected refusal checks | Windows, CorelDRAW 26.2.0.170 |
 | Offline unit suite, v0.3.0 | 58 tests passed | Python 3.12, no CorelDRAW connection required |
 | MCP operation matrix, v0.3.0 | All 72 operations exercised through stdio, including expected refusals | Windows, CorelDRAW 26.2.0.170 |
 | PRISM design brief | 20 successful calls in 87 seconds, 63 tools available during the run | Earlier Windows desktop validation, CorelDRAW 26.2.0.170, Python 3.12.13 |
+
+## CorelX 0.4.0 prepress and CDR checks
+
+Verified through the MCP Python SDK over stdio on Windows with CorelDRAW 2025 x64, build 26.2.0.170.
+
+| Scenario | Recorded result |
+| --- | --- |
+| Open an approved closed CDR | The `--cdr-file` grant appeared as `local-cdr`. The tool created an independent copy. Source SHA-256 remained identical after sorting and imposition. |
+| Sort named curves | Four Cyrillic groups sorted as Аист, Бор, Ель, Ёж. Group IDs, child curves and dimensions were preserved. One control object kept its original position. |
+| Sort 1,000 named groups | A 440 × 440 mm CDR with 2,000 vector curves opened in 39.978 s. One MCP sort took 30.127 s, returned 1,000 IDs in the expected order, and saved a CDR that reopened with 1,000 top-level groups. Source SHA-256 and the open document list matched the initial values. |
+| Impose pages | Five source pages landed on two editable 108 × 108 mm sheets. The check covered one empty slot, explicit order, and rotations of 90°, 180° and 270°. The CDR reopened. Both PDF pages matched the expected dimensions and source labels. |
+| Refusals | The tool rejected a path instead of an asset ID, overflowing groups, a page that did not fit at 100%, and a missing source page. |
+
+```powershell
+.\.venv\Scripts\python.exe -u scripts/release_checks.py
+.\.venv\Scripts\python.exe -u scripts/check_sort_named_groups.py
+```
+
+The grid result is a layout proof. The sample did not validate a physical print run, folding or production bleed. The sorting benchmark used group names and two synthetic curves per group.
+
+### Local follow-up on eight existing drawings
+
+The Windows MCP stdio run used CorelDRAW 2025 x64 26.2.0.170 and the same eight source files as the initial review. CorelX saved and reopened all eight working copies. Five grid sheets passed CDR and PDF verification. The source SHA-256 values matched before and after the run.
+
+- A three-page drawing kept its U.S. Web Coated (SWOP) v2 CMYK and sRGB IEC61966-2.1 RGB profiles. The separate PDF/X-4 proof contained the expected CMYK profile in its OutputIntent.
+- A 1224 × 924 mm sheet with 36 groups and 736 curves saved and reopened in 3.819 s. The previous request timed out at 60.010 s. PDF publication took 35.194 s.
+- Two legacy RIFF files required explicit authorization. A card with missing fonts required temporary substitution. Two layouts contained PowerClip artwork and one extended outside the trim area. Grid imposition rejected these three layouts and preserved the working copies.
+- On the Raspberry Pi sheet, `document_tree` reported 442 objects, while CorelDRAW's recursive search returned 70. The grid retained all 422 curves, 16 rectangles and four inert records.
+- With a 0.1 s test deadline, an active save returned its verified result after 3.009 s. Repeating the old revision returned `STALE`. Reusing the filename with the new revision returned `EXISTS`.
+- A separate regression test on a new sheet created 1,695 curves in 3.166 s, saved and reopened the CDR, and removed the batch in one Undo while preserving the original rectangle. CorelX uses `Clone` for newly created sheets because `SaveAsCopy` can attach a temporary path to them.
 
 ## Batch performance
 
@@ -53,3 +85,33 @@ The batch tests exercise native document output, Undo and the CLI/REST transport
 ```
 
 The [PRISM file verifier](../scripts/verify_prism.py) and [MCP matrix](../scripts/mcp_check.py) are available for inspection.
+
+## Verified save performance (0.4.0)
+
+CorelDRAW 2025 x64 26.2.0.170, Windows, same existing Raspberry Pi drawing and five fresh sequential MCP stdio sessions for each stage. The imposed sheet contains 442 records (422 curves, 16 rectangles and four inert type-0 records), 811.4 × 214.5 mm. CorelDRAW recursive search returned only 70 records in this fixture; full-tree verification is retained.
+
+| Run | Before save/reopen (s) | First optimization (s) | Final save/reopen (s) | Final full cycle (s) | Unexpected errors |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 62.184 | 21.160 | 6.634 | 117.666 | 0 |
+| 2 | 60.080 | 17.915 | 6.451 | 114.341 | 0 |
+| 3 | 58.800 | 18.640 | 6.789 | 118.313 | 0 |
+| 4 | 59.473 | 18.634 | 6.642 | 118.417 | 0 |
+| 5 | 61.502 | 17.633 | 6.595 | 118.747 | 0 |
+| Median | 60.080 | 18.634 | 6.634 | 118.313 | 0 |
+
+Median sheet save/reopen: **88.96% shorter (9.06x speedup)**. Median full cycle: **371.157 → 118.313 s (68.12% shorter)**. Before optimization, three saves exceeded 60 s; after the final optimization, zero did. The local MCP server waited for active COM operations to finish; client timeouts remain independently configurable.
+
+Every final run retained the original SHA-256, full tree/shape counts and RGB/CMYK profiles; each copy and sheet passed CDR ZIP and reopen checks. Both decoded RGBA PNGs and the independently parsed PDF page dimensions and uncompressed content stream matched the reference. Deliberate `STALE` and `EXISTS` refusals remained correct.
+
+Cached collection and shape interface DISPIDs are used for exact-property IDispatch traversal, including nested groups and PowerClips. The complete snapshot tuples matched on 1696 records (19.537 vs 6.360 s), Raspberry Pi 442 records (4.921 vs 1.594 s), and a nested 55-record drawing (0.867 vs 0.308 s). Order, bounds and depth/record limits are retained. The guarded baseline, reopened-copy check and final source check remain in place; no geometry validation was removed.
+
+An isolated same-machine A/B/C with the incomplete FindShapes fallback measured 1695-contour creation 49.097 / 21.136 / 8.195 s and saving 199.293 / 61.124 / approximately 21.9 s (final estimate from log timestamps). Zero contour errors, one Undo, restored document list. These fallback measurements are not directly comparable to the v0.3.0 native-fingerprint benchmark above.
+
+### Final regression and known limitations
+
+- 83/83 offline unit tests and 74/74 live MCP tools exercised on the installed CorelDRAW, including write/revision checks, copy/open, layout, export and PDF preflight. Initial/final document count zero; synthetic source unchanged. A startup language dialog interrupted an earlier full matrix; after restart and confirmation of the existing language selection, both subsequent matrices passed. No persistent preference was changed.
+- Eight existing CDR fixtures preserve all source SHA-256 values, native save/reopen, tree summaries and color profiles. Five generated impositions match reference output tree, both PDF dimensions/content stream and rendered PNG; three expected grid refusals preserve source trees (two PowerClip, one bounds). Both brochures preserve four text-overflow findings. No source artwork is distributed.
+- A card fixture had three unavailable declared fonts; explicitly authorized temporary substitution resulted in 2516/484704 differing PNG pixels (0.52%) versus the early reference and matched the preceding substitution run. Its copy PDF is readable but not production-approved. This is a known font-fidelity limitation, not an assertion of identical output for missing fonts. Install the original fonts for production fidelity; otherwise inspect the substituted copy.
+- Legacy RIFF files require explicit trust. Grid imposition refuses unsupported content rather than silently dropping it. For PowerClip or trim-boundary errors, inspect the working copy and prepare compatible pages before trying again. Physical printing, folding and production bleed were not tested. Results apply to the tested CorelDRAW build, machine and drawing set, not to all conceivable files.
+
+Detailed per-run logs and source drawings are retained locally and excluded from the repository. The public reproduction commands above use synthetic examples.

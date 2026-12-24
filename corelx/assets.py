@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
+from zipfile import BadZipFile, ZipFile
 
 from PIL import Image
 
@@ -55,14 +56,75 @@ def read_local(path, limit):
     return data
 
 
+def closed_cdr(path, *, allow_legacy=False):
+    """Check a trusted operator grant before Corel sees the staged bytes."""
+    try:
+        data = read_local(path, 128_000_000)
+        if data.startswith(b"RIFF") and data[8:11] == b"CDR":
+            if not allow_legacy:
+                raise Fault("TEMPLATE_FORMAT", "Legacy RIFF CDR. Open the saved file in CorelDRAW first or authorize this trusted file with --allow-legacy-cdr.")
+            if len(data) < 16 or int.from_bytes(data[4:8], "little") + 8 != len(data):
+                raise Fault("TEMPLATE_FORMAT", "Legacy RIFF size mismatch.")
+            if any(marker in data.lower() for marker in (b"vbaproject", b"__srp_", b"vba project")):
+                raise Fault("TEMPLATE_FORMAT", "Possible embedded VBA in the legacy CDR.")
+            return data
+        with ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            names = [entry.filename.casefold() for entry in entries]
+            if len(entries) > 2048 or sum(entry.file_size for entry in entries) > 512_000_000:
+                raise Fault("LIMIT", "CDR package exceeds the local template budget.")
+            if "content/root.dat" not in names or len(set(names)) != len(names):
+                raise Fault("TEMPLATE_FORMAT", "Open and save this CDR in CorelDRAW before using it as a template.")
+            if "mimetype" not in archive.namelist() or archive.getinfo("mimetype").file_size > 128:
+                raise Fault("TEMPLATE_FORMAT", "Missing CorelDRAW drawing package type.")
+            if any(entry.flag_bits & 1 for entry in entries) or any(
+                any(part in {"..", ".", ""} for part in name.rstrip("/").split("/")) or
+                ":" in name or "\\" in name or "vba" in name or "macro" in name or
+                name.endswith((".gms", ".bin", ".exe", ".dll", ".js", ".vbs"))
+                for name in names
+            ):
+                raise Fault("TEMPLATE_FORMAT", "Use a standard CDR saved without embedded VBA or scripts.")
+            if archive.read("mimetype") != b"application/x-vnd.corel.zcf.draw.document+zip":
+                raise Fault("TEMPLATE_FORMAT", "Expected a CorelDRAW drawing package.")
+        return data
+    except (OSError, ValueError, BadZipFile):
+        raise Fault("TEMPLATE_FORMAT", "Cannot read a supported CDR package. Open and save it in CorelDRAW first.") from None
+
+
+def declared_fonts(data):
+    """Read the author's CDR font list without opening the document in CorelDRAW."""
+    if data.startswith(b"RIFF"):
+        return set()
+    with ZipFile(io.BytesIO(data)) as archive:
+        name = "META-INF/metadata.xml"
+        if name not in archive.namelist():
+            return set()
+        if archive.getinfo(name).file_size > 2_000_000:
+            raise Fault("LIMIT", "CDR metadata is too large.")
+        raw = archive.read(name)
+        if b"<!" in raw:
+            raise Fault("TEMPLATE_FORMAT", "Unexpected CDR metadata declaration.")
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            raise Fault("TEMPLATE_FORMAT", "Invalid CDR metadata.") from None
+        return {item.text.strip() for fonts in root.iter() if fonts.tag.endswith("}FontsUsed")
+                for item in fonts.iter() if item.tag.endswith("}li") and item.text and item.text.strip()}
+
+
 class Assets:
-    def __init__(self):
+    def __init__(self, cdr_file=None):
         self.data = {}
         self.open_cdr = {}
         manifest = os.environ.get("CORELX_ASSET_MANIFEST")
-        if not manifest:
-            return
-        path = Path(manifest)
+        if manifest:
+            self.load_manifest(Path(manifest))
+        if cdr_file is not None:
+            if "local-cdr" in self.data or "local-cdr" in self.open_cdr:
+                raise Fault("ASSET", "The manifest already uses the reserved ID local-cdr.")
+            self.approve_cdr("local-cdr", Path(cdr_file).absolute())
+
+    def load_manifest(self, path):
         try:
             entries = json.loads(read_local(path, 16384))
             if not isinstance(entries, dict) or len(entries) > 32:
@@ -73,12 +135,7 @@ class Assets:
                 file = path.parent / relative
                 ext = file.suffix.lower()
                 if ext == ".cdr":
-                    if not file.is_absolute() or str(file).startswith(("\\\\", "//")) or ":" in str(file)[2:]:
-                        raise ValueError("Expected local template")
-                    plain(file)
-                    if not file.is_file():
-                        raise ValueError("Missing template")
-                    self.open_cdr[name] = file.resolve(strict=True)
+                    self.approve_cdr(name, file)
                     continue
                 if ext == ".json":
                     self.add(name, ext, read_local(file, BATCH_BYTES))
@@ -98,6 +155,15 @@ class Assets:
                 self.add(name, ext, data)
         except (OSError, ValueError, TypeError, ET.ParseError) as e:
             raise Fault("ASSET", "Invalid operator asset manifest or unsupported file.") from e
+
+    def approve_cdr(self, name, path):
+        if (path.suffix.lower() != ".cdr" or not path.is_absolute()
+                or str(path).startswith(("\\\\", "//")) or ":" in str(path)[2:]):
+            raise Fault("ASSET", "Approve a local .cdr file.")
+        plain(path)
+        if not path.is_file():
+            raise Fault("ASSET", "Approved CDR file is missing.")
+        self.open_cdr[name] = path
 
     def add(self, name, ext, data):
         if sum(len(x[1]) for x in self.data.values()) + len(data) > 128_000_000:

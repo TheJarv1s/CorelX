@@ -211,8 +211,8 @@ class CorelIntegration(unittest.TestCase):
             manifest.write_text(json.dumps({"approved": fixture.name}))
             with patch.dict("os.environ", CORELX_ASSET_MANIFEST=str(manifest)):
                 service = Service(write=True, discard=True, root=tmp, factory=lambda _: self.s.draw)
-            with self.assertRaisesRegex(Fault, "Open the approved"):
-                service.execute("open_template_copy", {"asset":"approved"})
+            closed_copy = service.execute("open_template_copy", {"asset":"approved"})
+            self.assertEqual(service.documents[closed_copy["doc_id"]].doc.ActivePage.Shapes.Count, 0)
             source = self.s.draw.app.OpenDocument(str(fixture))
             try:
                 token = service.execute("open_template_copy", {"asset":"approved"})
