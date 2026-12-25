@@ -1,7 +1,5 @@
 # CorelX
 
-> **Unreleased development:** the local prepress roadmap adds 16 operations and extends imposition/preflight. See [development contracts](docs/roadmap-19.md). The published v0.4.0 release below remains the 74-operation baseline.
-
 [![Offline tests on main](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml?query=branch%3Amain)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-218739)](LICENSE)
@@ -11,18 +9,27 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX exposes 74 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.5.0 exposes 90 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
 
-## What's new in 0.4.0
+## What's new in 0.5.0
+
+- Eight read-only diagnostics: page extents, layers, linked text, PowerClip, vector/text colors, bitmap DPI and link metadata, curve metrics, and rule-based object search.
+- Eight editable CDR workflows: PowerClip extraction and positioning, fitting and linking/unlinking text frames, page sizing and ordering, layer state and ordering.
+- Grid imposition accepts opt-in symmetric bleed allowances and supported locked-content PowerClips. Detailed preflight reports individual trim/bleed crossings and excludes hidden or non-printable local layers.
+- Corrected stacking order across copied objects and layers, automatic page-name renumbering, local page extent calculation, and switching between owned documents after imposition.
+- **119 offline tests, 90/90 live MCP operation coverage**, plus independent CDR readback, targeted PNG/Z-order regression checks and CLI/REST verification.
+- See [operation contracts and limitations](docs/roadmap-19.md) and [verification](docs/verification.md#corelx-050-verification).
+
+### Previously in 0.4.0
 
 - Open an explicitly approved local CDR without requiring it to be already open, and work on an independent copy.
 - Sort named top-level groups (including Cyrillic names) and impose pages into editable sheets with explicit order, rotation and empty slots.
 - Faster verified saving: median Raspberry Pi sheet save/reopen **60.080 → 6.634 s (89% less time)** across five before/after MCP sessions; median end-to-end cycle 371.157 → 118.313 s.
 - **83 offline tests and all 74 MCP operations verified** on CorelDRAW 26.2.0.170; eight real source drawings unchanged.
 
-Known limits: grid imposition rejects unsupported content such as PowerClip and objects beyond the trim area; missing fonts require explicit temporary substitution and can change rendering. PDF proofs are not production-approved without the print provider's acceptance. See [measurements and limitations](docs/verification.md#verified-save-performance-040).
+Known limits in 0.4.0: default grid imposition rejects unsupported content such as PowerClip and objects beyond the trim area; 0.5.0 extends this with explicit opt-in allowances; missing fonts require explicit temporary substitution and can change rendering. PDF proofs are not production-approved without the print provider's acceptance. See [measurements and limitations](docs/verification.md#verified-save-performance-040).
 
 ### One brief, four files
 
@@ -89,13 +96,13 @@ Use `--list` to discover the catalog and `--schema` to inspect one operation wit
 Start the local MCP server with `--allow-test-write` and `--cdr-file C:/path/to/design.cdr` to approve one trusted file. The agent can call `open_template_copy` with `asset: "local-cdr"`. For multiple approved files, use `CORELX_ASSET_MANIFEST`. A supported modern CDR can be closed when the copy is created. For a trusted RIFF drawing, opt in with `--allow-legacy-cdr`. Temporary font substitutions require `--allow-font-substitution`. CorelX embeds ICC profiles and checks RGB and CMYK after reopening the saved copy.
 
 - `sort_named_groups` sorts the named top-level groups on a layer into rows, keeping their members and sizes. It uses object names and supports Cyrillic, including Ё after Е.
-- `impose_grid` places source pages at 100% in a new editable document. Supply sheet dimensions, margins, gaps and ordered slots. Slots can be empty, repeated or rotated. Export the returned document with `save_as` and `publish_pdf`.
+- `impose_grid` places source pages at 100% in a new editable document. Supply sheet dimensions, margins, gaps and ordered slots. Slots can be empty, repeated or rotated. Optional `bleed_mm` reserves symmetric allowance (does not generate missing artwork) and `allow_powerclips:true` permits supported locked-content PowerClips. Export the returned document with `save_as` and `publish_pdf`.
 
 See the [request examples and scope](API-V26.md#готовые-cdr-сортировка-и-спуск-по-сетке).
 
 ## Operating boundaries
 
-- CorelX starts read-only. Write operations require a document created by the current service and its current revision. Keep a multi-step edit in one MCP connection, CLI batch or HTTP service.
+- CorelX starts read-only. Write operations require a document created by the current service and its current revision. Keep a multi-step edit in one MCP connection, CLI batch or HTTP service. The service may switch between its own guarded documents; it refuses to take over an unrelated active document.
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
 - For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
@@ -103,4 +110,4 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 
 ## Where to go next
 
-[API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
+[0.5.0 prepress tools](docs/roadmap-19.md) · [API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)

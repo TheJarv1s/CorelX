@@ -217,8 +217,20 @@ class Service:
             raise Fault("NOT_OWNED", "Unknown test document in this process.")
         if record.blocked or record.revision != a.revision:
             raise Fault("STALE", "Revision stale or document requires inspection.")
+        if len(self.documents) > 1 and self.owned_active_other(record.doc):
+            self.draw.guard(record.doc, record.state, active=False)
+            record.doc.Activate()
         self.draw.guard(record.doc, record.state)
         return record
+
+    def owned_active_other(self, doc):
+        app = getattr(self.draw, "app", None)
+        if app is None or not getattr(getattr(app, "Documents", None), "Count", 0):
+            return False
+        active = app.ActiveDocument
+        if same(active, doc):
+            return False
+        return any(other.doc is not doc and same(active, other.doc) for other in self.documents.values())
 
     def change(self, rec, op, a):
         suffix = {"export_preview": ".png", "export_pdf": ".pdf", "save_as": ".cdr"}.get(op)

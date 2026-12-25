@@ -92,6 +92,7 @@ def page_art(app, page, *, allow_powerclips=False):
     if page.Background and page.PrintExportBackground:
         raise Fault("IMPOSE_CONTENT", f"Page {page.Index} has a printable background. Use ordinary page artwork.")
     art = app.CreateShapeRange()
+    top_level = []
     total = 0
     for layer in items(page.Layers, limit=32):
         if layer.Master or layer.IsSpecialLayer or not layer.Visible or not layer.Printable:
@@ -115,10 +116,15 @@ def page_art(app, page, *, allow_powerclips=False):
             if problem:
                 raise Fault("IMPOSE_CONTENT", f"Page {page.Index}, shape {sid}: {problem}. Inspect the working copy before imposition.")
             if parent is None:
-                art.Add(s)
+                top_level.append(s)
             total += 1
             if total > PAGE_SHAPES:
                 raise Fault("LIMIT", "Source page exceeds the shape budget.")
+    # Corel enumerates layers and layer.Shapes front-to-back, while CopyToLayer
+    # pastes ShapeRange members in index order (each later item on top of the
+    # previous one). Add top-level artwork back-to-front to preserve stacking.
+    for s in reversed(top_level):
+        art.Add(s)
     return art, total
 
 
@@ -196,6 +202,10 @@ def build_grid(app, doc, sizes, plan, a):
                 pasted = source.CopyToLayer(output.ActiveLayer)
                 if pasted.Count != source.Count:
                     raise Fault("VERIFY", "Corel did not copy the full page artwork.")
+                if pasted.Count > 1:
+                    z_orders = [s.ZOrder for s in items(pasted)]
+                    if any(back <= front for back, front in zip(z_orders, z_orders[1:])):
+                        raise Fault("VERIFY", "Corel changed the top-level artwork stacking order.")
                 if slot.rotation_deg:
                     pasted.RotateEx(slot.rotation_deg, pasted.CenterX, pasted.CenterY)
                 x, y, w, h = rotated_box(*box, *sizes[slot.page], slot.rotation_deg)

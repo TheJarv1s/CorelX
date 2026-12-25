@@ -55,6 +55,30 @@ class RoadmapDiagnostics(unittest.TestCase):
         self.assertIsNone(r["items"][1]["bounds_mm"])
         self.assertEqual(call("inspect_page_extents", ctx(p, page(2)), offset=1, limit=1)["items"][0]["page"], 2)
 
+    def test_extents_exclude_hidden_printable_layers_and_master_art(self):
+        l_vis = layer("Layer 1", Visible=True, Printable=True)
+        l_vis.Shapes = Collection(
+            shape(1, 1, l_vis, x=-2, y=10, w=10, h=10),
+            shape(2, 1, l_vis, x=95, y=10, w=10, h=10),
+            shape(3, 1, l_vis, x=-30, y=10, w=10, h=10, Visible=False),
+        )
+        l_hid = layer("HiddenButPrintable", Visible=False, Printable=True)
+        l_hid.Shapes = Collection(shape(4, 1, l_hid, x=140, y=10, w=10, h=10))
+        l_np = layer("NonPrint", Visible=True, Printable=False)
+        l_np.Shapes = Collection(shape(5, 1, l_np, x=10, y=110, w=10, h=10))
+        l_master = layer("MasterArt", Master=True, Visible=True, Printable=True)
+        l_master.Shapes = Collection(shape(6, 1, l_master, x=-50, y=-50, w=10, h=10))
+        p1 = page(1, layers=[l_vis, l_hid, l_np, l_master])
+        p2 = page(2, layers=[layer("Layer 1"), l_master])
+        r_print = call("inspect_page_extents", ctx(p1, p2), include_nonprintable=False)["items"]
+        self.assertEqual(r_print[0]["bounds_mm"], [-2, 10, 107, 10])
+        self.assertEqual(r_print[0]["outside_trim_mm"], dict(left=2, top=0, right=5, bottom=0))
+        self.assertEqual(r_print[0]["outside_bleed_mm"], dict(left=0, top=0, right=2, bottom=0))
+        self.assertIsNone(r_print[1]["bounds_mm"])
+        r_all = call("inspect_page_extents", ctx(p1, p2), include_nonprintable=True)["items"]
+        self.assertEqual(r_all[0]["bounds_mm"], [-30, 10, 180, 110])
+        self.assertIsNone(r_all[1]["bounds_mm"])
+
     def test_layers_distinguish_master_local_and_lock(self):
         local = layer(Visible=False, Editable=False, Printable=True)
         master = layer("master", Master=True)

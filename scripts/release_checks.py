@@ -100,8 +100,16 @@ async def release_checks(session, documents, outcomes):
             text = page.extract_text()
             assert sorted(label for label in "ABCDE" if f"Source {label}" in text) == list(labels)
             assert all(abs(float(v)*25.4/72-108) < 0.1 for v in (page.mediabox.width, page.mediabox.height))
-        # An inactive source copy remains protected by the document-context guard.
-        await call("activate_page", state | {"page": 1}, "CONTEXT")
+        # Since 0.5.0, guarded source and sheet handles remain usable when
+        # another document owned by the same service is active. The source
+        # revision is unchanged by imposition; switching must not alter art.
+        source_again = await call("document_tree", state)
+        assert source_again["pages"] == tree_after["pages"]
+        activated = await call("activate_page", state | {"page": 1})
+        assert activated["doc_id"] == state["doc_id"]
+        assert activated["revision"] == state["revision"] + 1
+        sheet_again = await call("document_tree", target(pdf))
+        assert sheet_again["doc_id"] == result["doc_id"] and len(sheet_again["pages"]) == 2
         assert digest(path) == fingerprint
     async with session(False, outcomes) as call:
         assert await documents(call) == before

@@ -1,10 +1,11 @@
 """Regression cases for opt-in bleed imposition and PowerClip preservation."""
+from types import SimpleNamespace
 import unittest
 from pydantic import ValidationError
 
 from corelx.model import Fault
 from corelx.impose_options import ExtendedImposeGrid
-from corelx.sheet import artwork_within_allowance, grid_plan, verify_artwork
+from corelx.sheet import artwork_within_allowance, grid_plan, page_art, verify_artwork
 
 DOC = {"doc_id": "a" * 32, "revision": 0}
 GRID = {**DOC, "rows": 1, "columns": 2, "width_mm": 84,
@@ -63,6 +64,32 @@ class ClipTransformTests(unittest.TestCase):
                         ((1, "frame", None, "page", False, self.after[0][-1]), self.after[1])):
             with self.subTest(altered=altered), self.assertRaises(Fault):
                 verify_artwork(self.before, altered, (40, 30), 90, self.cell)
+
+    def test_page_art_adds_top_level_shapes_back_to_front_across_layers(self):
+        class Coll:
+            def __init__(self, *items):
+                self._items = items
+                self.Count = len(items)
+            def Item(self, i):
+                return self._items[i - 1]
+        def shp(sid, name):
+            return SimpleNamespace(StaticID=sid, Type=1, Name=name, PowerClip=None, Locked=False,
+                                   Effects=SimpleNamespace(Count=0), Shapes=Coll())
+        top_fg = shp(1, "TopLayerFront")
+        top_bg = shp(2, "TopLayerBack")
+        bot_fg = shp(3, "BottomLayerFront")
+        bot_bg = shp(4, "BottomLayerBack")
+        layers = Coll(
+            SimpleNamespace(Master=False, IsSpecialLayer=False, Visible=True, Printable=True, Shapes=Coll(top_fg, top_bg)),
+            SimpleNamespace(Master=False, IsSpecialLayer=False, Visible=True, Printable=True, Shapes=Coll(bot_fg, bot_bg)),
+        )
+        added = []
+        app = SimpleNamespace(CreateShapeRange=lambda: SimpleNamespace(Add=added.append))
+        page = SimpleNamespace(Index=1, Background=0, PrintExportBackground=False, Layers=layers)
+        _, total = page_art(app, page)
+        self.assertEqual(total, 4)
+        self.assertEqual([s.Name for s in added],
+                         ["BottomLayerBack", "BottomLayerFront", "TopLayerBack", "TopLayerFront"])
 
 
 if __name__ == "__main__":

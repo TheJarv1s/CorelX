@@ -1,16 +1,16 @@
-# CorelX: prepress roadmap (local development)
+# CorelX 0.5.0: prepress tools
 
-This document describes the local extension of the released 0.4.0 contract. The release tag/version has not changed. The development catalog adds 16 operations to the existing 74 and extends two existing operations (three improvements: bleed, PowerClip, detailed preflight).
+CorelX 0.5.0 adds 16 operations to the 74-operation v0.4.0 baseline and extends two existing operations (three improvements: bleed, PowerClip, detailed preflight).
 
 ## Safety and coordinates
 
-All new operations require a process-owned document handle and its exact revision. For existing designs, start the service with `--allow-test-write --cdr-file C:/path/to/design.cdr`, then use `open_template_copy({"asset":"local-cdr"})`. Never operate on the original. Queries preserve the revision; edits increment it. Coordinates are page-relative millimetres, positive Y down unless the schema states otherwise. A failure during a native mutation group is reported as `MUTATION_UNCERTAIN`; that handle is blocked. Inspect the working copy before a fresh session. Do not retry an uncertain edit. Only use supported local CorelDRAW v26.
+All new operations require a process-owned document handle and its exact revision. For existing designs, start the service with `--allow-test-write --cdr-file C:/path/to/design.cdr`, then use `open_template_copy({"asset":"local-cdr"})`. Never operate on the original. Queries preserve the revision; edits increment it. When another document owned by the same service is active, the target may be activated after guard verification. An unrelated active document still causes refusal. Coordinates are page-relative millimetres, positive Y down unless the schema states otherwise. A failure during a native mutation group is reported as `MUTATION_UNCERTAIN`; that handle is blocked. Inspect the working copy before a fresh session. Do not retry an uncertain edit. Only use supported local CorelDRAW v26.
 
 ## Eight diagnostic tools (read-only)
 
 | Operation | Purpose and main extra arguments |
 |---|---|
-| inspect_page_extents | Native page artwork bounds; per-side trim/bleed exceedance. Optional include_nonprintable. |
+| inspect_page_extents | Geometry of local non-special layers; per-side trim/bleed exceedance. Default includes visible objects on visible printable layers only; include_nonprintable also includes hidden/non-printable local artwork. Master artwork is excluded; does not activate pages. |
 | inspect_layers | Local, master and special layers; print/visible/editable flags and counts. Optional include_master. |
 | inspect_text_flow | Linked frames, previous/next IDs, character counts and terminal overflow. Optional overflow_only. |
 | inspect_powerclips | Container hierarchy, lock state, child IDs and bounds. First 100 immediate child rows; aggregate content extent. |
@@ -30,7 +30,7 @@ Common query parameters: doc_id, revision, optional page (omit for all pages), o
 | fit_text_to_frame | shape_id, min_size_pt | Plain, unlinked paragraph; preserve story/frame, never exceed original size or go below floor. |
 | link_text_frames | shape_id, target_id, mode link/unlink | Last source and empty standalone target on the same local layer; unlink limited to two-frame stories, only after an exact native clone proof; one omitted split character can be restored if its basic formatting matches. Complex typography not certified. |
 | resize_page | page, width_mm, height_mm | Single page; reject artwork outside resulting trim; preserve size and structure of objects. |
-| move_page | page, target_page | Reorder single pages; preserve names, dimensions and artwork. |
+| move_page | page, target_page | Reorder single pages; preserve dimensions and artwork, permit native auto-renumbering of index-suffixed default names. |
 | set_layer_state | layer_name and one or more visible/printable/editable | Local layer; active layer cannot hide or lock. |
 | reorder_layer | layer_name, reference_layer, position above/below | Same-page local layer order; verify flags and IDs. |
 
@@ -38,7 +38,7 @@ Use `python -m corelx <operation> --schema` for current exact input, output thro
 
 ## Existing operations: new opt-in options
 
-- `impose_grid`: `bleed_mm` 0–25 reserves allowance symmetrically around each trim; no missing bleed artwork is generated. Full allowance must fit at 100%, margins/gaps remain clear. `allow_powerclips:true` permits supported locked-content PowerClip frames (rect/ellipse/curve); unsupported/unlocked content, attached effects, linked text, master art remain rejected. The result is a separate editable CDR and does not change the source.
+- `impose_grid`: `bleed_mm` 0–25 reserves allowance symmetrically around each trim; no missing bleed artwork is generated. Full allowance must fit at 100%, margins/gaps remain clear. `allow_powerclips:true` permits supported locked-content PowerClip frames (rect/ellipse/curve); unsupported/unlocked content, attached effects, linked text, master art remain rejected. The result is a separate editable CDR and does not change the source. Top-level stacking is preserved and checked; source and sheet handles remain usable within the same guarded service.
 - `preflight_document`: `detailed:true`, optional `bleed_mm` (0–25, default native page bleed) and `detail_limit` (1–1000) add layer lists and per-page counts, per-object trim/bleed geometry, and a flag for excluded master artwork. Hidden objects and hidden/non-printable/special layers are not counted as printable bounds. Reports truncate detailed rows but retain total counts. Not all printed effects/outline ink extents are represented; no change to default PDF publication gates.
 
 ## Verification commands (Windows, repository root)
@@ -47,6 +47,7 @@ Run one live job at a time; no physical printing, no unrelated document changes.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p 'test_*.py'
+.\.venv\Scripts\python.exe -B scripts\check_release_050_fixes.py
 .\.venv\Scripts\python.exe -B scripts\check_roadmap_diagnostics.py
 .\.venv\Scripts\python.exe -B scripts\check_roadmap_cdr_edits.py
 .\.venv\Scripts\python.exe -B scripts\check_roadmap_imposition.py

@@ -2,7 +2,9 @@ import unittest
 from types import SimpleNamespace
 from pydantic import ValidationError
 
-from corelx.cdr_edits import MODELS, HANDLERS, layer_changes, moved_order, shifted_boxes, check_fit_size, check_trim, command_group, missing_split_character, check_clip_members, verify_page_objects
+from corelx.cdr_edits import (MODELS, HANDLERS, layer_changes, moved_order, page_name_preserved,
+                              shifted_boxes, check_fit_size, check_trim, command_group,
+                              missing_split_character, check_clip_members, verify_page_objects)
 from corelx.model import Fault
 
 DOC = {"doc_id": "a" * 32, "revision": 0}
@@ -108,6 +110,17 @@ class RoadmapCdrTests(unittest.TestCase):
         self.assertEqual(moved_order(["A","B","C","D"], 0, 2), ["B","C","A","D"])
         self.assertEqual(moved_order(["A","B","C","D"], 3, 0), ["D","A","B","C"])
         self.assertEqual(moved_order(["A","B"], 1, 1), ["A","B"])
+
+    def test_move_page_allows_default_renumbering_but_rejects_unexpected_renames(self):
+        self.assertTrue(page_name_preserved("Alpha", 1, "Alpha", 2))
+        self.assertTrue(page_name_preserved("Page 1", 1, "Page 2", 2))
+        self.assertTrue(page_name_preserved("Страница 1", 1, "Страница 3", 3))
+        self.assertTrue(page_name_preserved("Page 10", 10, "Page 2", 2))
+        self.assertTrue(page_name_preserved("Cover 1", 1, "Cover 1", 2))
+        self.assertFalse(page_name_preserved("Alpha", 1, "Beta", 2))
+        self.assertFalse(page_name_preserved("Page 1", 1, "Page 3", 2))
+        self.assertFalse(page_name_preserved("Page 1", 1, "Page 2", 1))
+        self.assertFalse(page_name_preserved("Page 11", 1, "Page 12", 2))
 
 
 if __name__ == "__main__":

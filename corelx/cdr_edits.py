@@ -427,6 +427,15 @@ def resize_page(c, a):
             "previous_size_mm": before, "objects": len(objects)}
 
 
+def page_name_preserved(before_name, old_index, after_name, new_index):
+    if after_name == before_name:
+        return True
+    old_suffix = f" {old_index}"
+    if old_index != new_index and before_name.endswith(old_suffix):
+        return after_name == before_name[:-len(old_suffix)] + f" {new_index}"
+    return False
+
+
 def move_page(c, a):
     """Move a numbered page to a final one-based page index, preserving names and artwork."""
     doc = c.doc
@@ -437,7 +446,8 @@ def move_page(c, a):
     original = items(doc.Pages)
     expected = moved_order(original, a.page-1, a.target_page-1)
     active = doc.ActivePage
-    names = [p.Name for p in expected]
+    before_meta = [(p.Name, p.Index) for p in expected]
+    names = [name for name, _ in before_meta]
     signatures = [page_objects(p) for p in expected]
     sizes = [(p.SizeWidth, p.SizeHeight) for p in expected]
     if a.page != a.target_page:
@@ -451,11 +461,15 @@ def move_page(c, a):
             # evidence with names, exact shape IDs/tree and page-relative boxes.
             if len(actual) != len(expected) or [p.Index for p in expected] != list(range(1, len(expected)+1)):
                 raise Fault("VERIFY", "Corel returned a different page order.")
-            if [p.Name for p in actual] != names:
+            actual_names = [p.Name for p in actual]
+            if not all(page_name_preserved(old_name, old_index, new_name, new_index)
+                       for (old_name, old_index), new_name, new_index
+                       in zip(before_meta, actual_names, range(1, len(actual)+1))):
                 raise Fault("VERIFY", "Page names changed during reorder.")
             for p, signature, size in zip(actual, signatures, sizes):
                 verify_page_objects(page_objects(p), signature, positions=True, preserve_ids=True)
                 check_size((p.SizeWidth, p.SizeHeight), size)
+            names = actual_names
     return {"page": source.Index, "name": source.Name, "order": names, "active_page": doc.ActivePage.Index}
 
 

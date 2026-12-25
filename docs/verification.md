@@ -4,11 +4,45 @@
 
 | Check | Recorded result | Environment |
 | --- | --- | --- |
+| Offline unit suite, v0.5.0 | 119 tests passed | Python 3.12.13, no CorelDRAW connection required |
+| MCP operation coverage, v0.5.0 | 74 prior + 16 new, exact union of all 90 tools | Windows, CorelDRAW 26.2.0.170 |
 | Offline unit suite, v0.4.0 | 83 tests passed | Python 3.12.13, no CorelDRAW connection required |
 | MCP operation matrix, v0.4.0 | All 74 tools returned a successful result and passed expected refusal checks | Windows, CorelDRAW 26.2.0.170 |
 | Offline unit suite, v0.3.0 | 58 tests passed | Python 3.12, no CorelDRAW connection required |
 | MCP operation matrix, v0.3.0 | All 72 operations exercised through stdio, including expected refusals | Windows, CorelDRAW 26.2.0.170 |
 | PRISM design brief | 20 successful calls in 87 seconds, 63 tools available during the run | Earlier Windows desktop validation, CorelDRAW 26.2.0.170, Python 3.12.13 |
+
+## CorelX 0.5.0 verification
+
+Tested December 25, 2026 on Windows with CorelDRAW 2025 x64 26.2.0.170, using MCP stdio, native COM readback, CLI and loopback REST. The 19-item extension includes 16 operations plus three opt-in improvements. A separate review found four defects; all four fixes were exercised again on real CorelDRAW, including regenerated synthetic fixtures.
+
+| Scenario | Readback and result |
+| --- | --- |
+| Artwork stacking in grid imposition | Same-layer and cross-layer overlapping markers retained correct order at 0°, 90°, 180°, 270°. PNG samples were RGB (230,20,20) and (20,50,230), with a white gap. Reopened CDR verified marker Z-order ahead of its background. |
+| Default page names | Page 1 renumbered to Page 2 on move and back to Page 1 on reverse move. Explicitly named page preserved its name and the CDR reopened. |
+| Local page extent | Visible artwork exceeded the right trim by 5 mm; opt-in hidden/nonprintable artwork gave 50 mm. The empty local page with master artwork had null bounds, independent of active page. |
+| Owned document handles | Reused source handle after imposition, created a second sheet, returned to the first sheet. Source tree and SHA-256 remained unchanged. Unrelated active documents still refuse in the guarded unit test. |
+| New diagnostic and edit operations | 8/8 diagnostics, 8/8 edits; verified source SHA-256, independent CDR reopen, geometry, story and layer order. |
+| Bleed and PowerClip; detailed preflight | 108 × 60 mm sheet, 2 mm bleed and 90° rotation; independent PNG clipping measurement and PDF dimensions. Preflight distinguished two trim crossings and one beyond 2 mm bleed; hidden artwork excluded. |
+| CLI and REST | 90-operation catalogs, 18 schemas, six CLI steps and eight HTTP jobs, including stale revision and saved CDR readback. |
+| Regression and two existing drawings | Full 74-operation prior matrix with updated owned-document switching assertion; 18/18 diagnostic/preflight requests across two approved real CDRs, unchanged source SHA-256 and copy trees. Final CorelDRAW document count 0. |
+
+All 119 offline tests passed. The full catalog is covered by the union of the 74-operation regression and the 16 newly exercised operations; the separate four-defect proof includes five assertions against fresh synthetic CDRs. A first post-review matrix hit an obsolete assertion expecting the source handle to fail after imposition. The regression now checks source tree preservation and successful switching to both owned documents; the complete matrix passed on rerun.
+
+Reproduce from the repository root with no user CDRs open; run sequentially:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -q
+.\.venv\Scripts\python.exe -B -u scripts/check_release_050_fixes.py
+.\.venv\Scripts\python.exe -B -u scripts/check_roadmap_diagnostics.py
+.\.venv\Scripts\python.exe -B -u scripts/check_roadmap_cdr_edits.py
+.\.venv\Scripts\python.exe -B -u scripts/check_roadmap_imposition.py
+.\.venv\Scripts\python.exe -B -u scripts/check_roadmap_preflight.py
+.\.venv\Scripts\python.exe -B -u scripts/check_roadmap_transports.py
+.\.venv\Scripts\python.exe -B -u scripts/mcp_check.py
+```
+
+The targeted regression script builds its own CDRs and compares source hashes before/after. Detailed logs, approved real source drawings and output files remain local. Spot/tint and external bitmap metadata are covered by isolated offline fixtures; externally linked CDRs are not admitted under the current template policy. Text unlink is limited to two-frame stories, and untested complex formatting is not certified. Bleed allowances do not generate missing artwork, and print-provider requirements, folding and physical print quality remain out of scope. Tool coverage is not a general measure of autonomous tool-selection accuracy.
 
 ## CorelX 0.4.0 prepress and CDR checks
 

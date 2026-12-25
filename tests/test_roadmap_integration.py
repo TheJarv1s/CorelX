@@ -41,3 +41,28 @@ class RoadmapIntegration(unittest.TestCase):
         fit={"operation":"fit_text_to_frame","args":{"doc_id":"@last","shape_id":"@last","min_size_pt":6}}
         inspect={"operation":"inspect_owned_shape","args":{"doc_id":"@last","shape_id":"@last"}}
         self.assertEqual(len(batch_input([create,paragraph,fit,inspect],True)),4)
+
+    def test_target_switches_between_owned_documents_but_not_external_document(self):
+        with tempfile.TemporaryDirectory() as root:
+            doc_a, doc_b, doc_ext = Mock(_oleobj_="A"), Mock(_oleobj_="B"), Mock(_oleobj_="EXT")
+            draw = Mock()
+            draw.app.Documents.Count = 2
+            draw.app.ActiveDocument = doc_b
+            doc_a.Activate.side_effect = lambda: setattr(draw.app, "ActiveDocument", doc_a)
+            def guard(doc, state, active=True):
+                if active and draw.app.ActiveDocument._oleobj_ != doc._oleobj_:
+                    raise Fault("CONTEXT", "Document was closed, switched, or edited.")
+            draw.guard.side_effect = guard
+            draw.create.side_effect = [doc_a, doc_b]
+            s = Service(factory=Mock(return_value=draw), root=root, write=True)
+            a = s.execute("create_document", {"width_mm": 50, "height_mm": 50})
+            s.execute("create_document", {"width_mm": 60, "height_mm": 60})
+            # Owned doc_b is active -> targeting owned doc_a safely activates doc_a.
+            rec = s.target(Mock(doc_id=a["doc_id"], revision=0))
+            self.assertIs(rec.doc, doc_a)
+            doc_a.Activate.assert_called_once()
+            # External unowned doc is active -> must still reject with CONTEXT.
+            draw.app.ActiveDocument = doc_ext
+            with self.assertRaises(Fault) as failed:
+                s.target(Mock(doc_id=a["doc_id"], revision=0))
+            self.assertEqual(failed.exception.code, "CONTEXT")

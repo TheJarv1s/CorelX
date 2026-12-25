@@ -1,4 +1,4 @@
-# CorelX 0.4.0 runnable examples / Готовые примеры
+# CorelX runnable examples / Готовые примеры
 
 Run in the repository root with the locked Python 3.12 environment and CorelDRAW installed in the same interactive Windows session. Close user documents before running these synthetic examples. Commands create independent scratch documents; `--discard-tests` closes verified scratch copies after execution. Results are saved in unique `test-output/run-*` folders. No physical printing or production approval is performed.
 
@@ -26,6 +26,10 @@ uv sync --locked --python 3.12
 In CLI `batch`, `@last` means the previous returned document ID and revision. The example uses explicit `return_ids: true` for the bulk operation. The MCP example obtains IDs dynamically and never hard-codes document or shape IDs; `impose_grid` creates a new document and the PDF is read independently for page size and labels. It checks the SHA-256 of the saved source before and after imposition.
 
 В CLI `batch` подстановка `@last` использует документ и ревизию из последнего результата. Пример MCP получает настоящие ID объектов и документов из ответов сервера; при спуске проверяет исходный SHA-256, размер и текст PDF.
+
+## 0.5.0 prepress examples / Проверки предпечати
+
+See [operation contracts and reproducible live checks](../docs/roadmap-19.md). Run each live script sequentially, with no user documents open.
 
 ## Connect a client / Подключение клиента
 

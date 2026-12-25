@@ -4,7 +4,7 @@ All coordinates and lengths use the owned document's mm coordinate system.
 These functions never activate pages, alter selection, follow bitmap links, or
 modify the document. Service.execute applies its normal ownership/revision guard.
 """
-from .model import (Fault, DiagnosticScope, PageExtents, LayerScope, TextFlow, BitmapLinks,
+from .model import (Fault, PAGE_SHAPES, DiagnosticScope, PageExtents, LayerScope, TextFlow, BitmapLinks,
                     CurveMetrics, ShapeRules, Size, Kind)
 
 def pages(doc, a):
@@ -49,12 +49,40 @@ def overflow(box, w, h, bleed=0):
 
 
 def page_extent(page, include_nonprintable=False):
-    """Use Corel's native printable-object extent, not a pixel/ink estimate."""
-    rect = page.GetObjectsBoundingBox(False, include_nonprintable)
-    if rect is None or (rect.IsEmpty and rect.Width == 0 and rect.Height == 0):
-        box = None
+    """Compute local page artwork bounds without activating pages or skewing MasterPage coordinates.
+
+    Printable extents include only visible top-level objects on visible,
+    printable local non-special layers (matching preflight_document).
+    When include_nonprintable is True, hidden and non-printable local
+    non-special layers are included as well.
+    """
+    layer_count = page.Layers.Count
+    if layer_count > 32:
+        raise Fault("LIMIT", "Page exceeds the layer budget.")
+    if layer_count:
+        boxes, scanned = [], 0
+        for i in range(1, layer_count + 1):
+            layer = page.Layers.Item(i)
+            if layer.Master or layer.IsSpecialLayer:
+                continue
+            if not include_nonprintable and (not layer.Visible or not layer.Printable):
+                continue
+            count = layer.Shapes.Count
+            scanned += count
+            if scanned > PAGE_SHAPES:
+                raise Fault("LIMIT", "Page exceeds the shape budget.")
+            for j in range(1, count + 1):
+                s = layer.Shapes.Item(j)
+                if not include_nonprintable and not s.Visible:
+                    continue
+                boxes.append(bounds(page, s))
+        box = union(boxes)
     else:
-        box = [rect.Left - page.LeftX, page.TopY - rect.Top, rect.Width, rect.Height]
+        rect = page.GetObjectsBoundingBox(False, include_nonprintable)
+        if rect is None or (rect.IsEmpty and rect.Width == 0 and rect.Height == 0):
+            box = None
+        else:
+            box = [rect.Left - page.LeftX, page.TopY - rect.Top, rect.Width, rect.Height]
     w, h, bleed = page.SizeWidth, page.SizeHeight, page.Bleed
     return {"page": page.Index, "name": page.Name, "size_mm": [w, h],
             "bleed_mm": bleed, "bounds_mm": box, "include_nonprintable": include_nonprintable,
