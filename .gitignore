@@ -20,3 +20,12 @@ test-output/
 .env
 .env.*
 /dist/
+
+# AXI workspace receipts and artwork (never publish)
+.corelx-axi/
+
+# Locally generated session integrations
+.claude/settings.local.json
+.codex/hooks.json
+.opencode/plugins/corelx-axi/
+.opencode/plugins/corelx-axi.ts

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+- Add standalone `corelx-axi` CLI and installable Python package with official TOON encoding, compact catalog, schema lookup and live home context.
+- Validate and preview batch plans before execution, then require explicit confirmation and a workspace-local idempotency receipt. Preserve existing source-copy and COM guard behavior.
+- Add optional local context integrations and generated skill, offline contract tests and a reproducible live CDR/PNG/PDF verification script. Existing transports stay compatible.
+
 ## [0.5.0] - 2026-12-25
 
 - Add 8 read-only diagnostics and 8 editable CDR workflows, bringing the catalog to 90 operations across MCP, CLI and loopback REST.

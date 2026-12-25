@@ -1,8 +1,19 @@
 [project]
 name = "corelx"
-version = "0.5.0"
+version = "0.6.0"
+description = "Local CorelDRAW automation CLI with AXI, MCP and REST interfaces"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
-dependencies = ["mcp==1.30.0", "pydantic==2.14.4", "pywin32==312; sys_platform == 'win32'", "pillow==13.0.0", "pypdf==7.4.2", "starlette==1.11.2", "uvicorn==0.58.0"]
+dependencies = ["mcp==1.30.0", "pydantic==2.14.4", "pywin32==312; sys_platform == 'win32'", "pillow==13.0.0", "pypdf==7.4.2", "starlette==1.11.2", "uvicorn==0.58.0", "toon-format==1.2.0"]
 
-[tool.uv]
-package = false
+[project.scripts]
+corelx-axi = "corelx.axi:main"
+
+[build-system]
+requires = ["uv_build>=0.12.0,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

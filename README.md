@@ -9,9 +9,25 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.5.0 exposes 90 operations through MCP, a batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.6.0 exposes 90 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 0.6.0
+
+- Installable `corelx-axi` executable, following the [AXI interface principles](https://axi.md/): TOON output, compact operation discovery, relevant help and a read-only live home view.
+- Validate a batch before execution, explicitly confirm it and retrieve its result using a stable request ID. Saved CDRs remain independently verified.
+- Optional project-local session setup and generated on-demand skill; no configuration changes during normal CLI use. Existing MCP, JSON CLI and REST behavior is preserved.
+
+```powershell
+uv sync --locked --python 3.12
+uv run --no-sync corelx-axi
+uv run --no-sync corelx-axi operations --query powerclip
+uv run --no-sync corelx-axi batch --input examples/geometry.json
+uv run --no-sync corelx-axi batch --input examples/geometry.json --confirm --request-id geometry-001
+```
+
+See the [AXI CLI guide](docs/axi-cli.md) for standalone installation, command examples, safety, and reproducible verification.
 
 ## What's new in 0.5.0
 

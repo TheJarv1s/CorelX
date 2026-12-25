@@ -153,3 +153,13 @@ Detailed per-run logs and source drawings are retained locally and excluded from
 ## Runnable example verification (0.4.0 documentation)
 
 The [example guide](../examples/README.md) was executed against the unchanged 0.4.0 adapter on CorelDRAW 26.2.0.170 x64. `bulk-contours.json` created three vector elements in one `create_shapes_batch` call with distinct IDs, zero errors and native CDR reopen. `prepress_demo.py sort` sorted four named groups in the expected Cyrillic order, saved/reopened CDR and exported PNG. `prepress_demo.py impose` placed three labeled pages in the requested positions of a 108 × 108 mm editable sheet, including a 90° rotation and an empty slot; source SHA-256 remained unchanged, CDR reopened and PDF dimensions and text matched. Separately, a loopback REST server granted the closed synthetic bulk CDR using `--cdr-file`, exposed 74 operations, opened `local-cdr`, saved/reopened a three-shape copy and preserved the original SHA-256. CorelDRAW health before and after the examples reported zero open documents. No production source artwork is included.
+
+## CorelX 0.6.0 AXI CLI verification
+
+The AXI entry point uses the unchanged 90-operation service. The reproducible [live AXI check](../scripts/check_axi_live.py) was run in CorelDRAW 26.2.0.170 x64 on Windows. The synthetic 120 × 80 mm document was created via an eight-operation confirmed batch. Four further operations reopened the saved CDR as an independent copy. The source SHA-256 remained unchanged; both 454 × 302 PNG renders matched at every RGB pixel. The PDF had one 120 × 80 mm page. Document count before and after was 0. Replaying the same request ID returned recorded results and did not add output files. A conflicting request ID was rejected.
+
+On the same 90-operation catalog output, the UTF-8 compact JSON was 14,316 bytes and TOON was 11,168 bytes (22.0% smaller). The decoded data were equal; these are measured bytes, not a model token/cost benchmark. No claim is made about overall task accuracy or performance on other versions.
+
+The complete test suite includes the previous 119 tests plus AXI contract checks for exact flags, version aliases, catalog and schema, structured faults, TOON roundtrip, dry-run, replay/conflict/concurrent reservation, truncation and local integration setup. The wheel is installed in a fresh virtual environment and checked outside the source checkout. Session hooks are tested as generated configuration and context output; individual agent-host execution and additional CorelDRAW versions are not certified.
+
+See [AXI CLI usage, compatibility and known scope](axi-cli.md).

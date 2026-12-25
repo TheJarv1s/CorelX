@@ -13,3 +13,6 @@ jobs:
       - run: python -m pip install uv
       - run: uv sync --locked --python 3.12
       - run: uv run --no-sync python -m unittest discover -s tests -q
+      - run: uv run --no-sync python scripts/generate_axi_skill.py --check
+      - run: uv run --no-sync corelx-axi --version
+      - run: uv build --out-dir dist
