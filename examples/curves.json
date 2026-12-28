@@ -1,0 +1,8 @@
+[
+  {"operation":"create_document","args":{"width_mm":120,"height_mm":80}},
+  {"operation":"create_path","args":{"doc_id":"@last","start":{"x_mm":15,"y_mm":20},"segments":[{"end":{"x_mm":55,"y_mm":20}},{"end":{"x_mm":55,"y_mm":50}},{"end":{"x_mm":15,"y_mm":50}}],"closed":true}},
+  {"operation":"round_curve_corners","args":{"doc_id":"@last","shape_id":"@last","mode":"fillet","radius_mm":5}},
+  {"operation":"insert_curve_node","args":{"doc_id":"@last","shape_id":"@last","segment_index":1,"offset":0.5,"offset_type":"relative"}},
+  {"operation":"reverse_curve","args":{"doc_id":"@last","shape_id":"@last"}},
+  {"operation":"create_boundary_copy","args":{"doc_id":"@last","shape_id":"@last","offset_x_mm":48,"offset_y_mm":0,"place_on_top":true}}
+]

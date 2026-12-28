@@ -688,6 +688,124 @@ class ReorderLayer(Target):
         return self
 
 
+CurveIndex = Annotated[int, Field(ge=1, le=4096)]
+
+
+class ReverseCurve(ObjectTarget):
+    subpath_index: CurveIndex | None = Field(
+        default=None,
+        description="Optional one-based subpath index; omit to reverse all subpaths.",
+    )
+
+
+class JoinSubpaths(ObjectTarget):
+    tolerance_mm: float = Field(
+        default=0.0, ge=0.0, le=500.0,
+        description="Maximum gap in mm between touching open endpoints.",
+    )
+    allow_reversals: bool = True
+
+
+class ReduceNodesCopy(ObjectTarget):
+    amount: float | None = Field(
+        default=None, ge=0.0, le=100.0,
+        description="Reduction strength 0..100; omit for Corel automatic reduction (-1.0).",
+    )
+    max_deviation_mm: float | None = Field(
+        default=None, gt=0.0, le=500.0,
+        description="Fail closed and delete the copy if measured deviation exceeds this limit in mm.",
+    )
+
+
+class RemoveOverlapsCopy(ObjectTarget):
+    pass
+
+
+class InsertCurveNode(ObjectTarget):
+    subpath_index: CurveIndex | None = Field(
+        default=None,
+        description="One-based subpath index; required unless segment_index is supplied.",
+    )
+    segment_index: CurveIndex | None = Field(
+        default=None,
+        description="One-based segment index on the curve, or within subpath_index when both are supplied.",
+    )
+    offset: float = Field(gt=0.0, le=100000.0)
+    offset_type: Literal["absolute", "relative", "param"] = "relative"
+
+    @model_validator(mode="after")
+    def valid_target_and_offset(self):
+        if self.subpath_index is None and self.segment_index is None:
+            raise ValueError("Supply subpath_index or segment_index.")
+        if self.offset_type in ("relative", "param") and not (0.0 < self.offset < 1.0):
+            raise ValueError("Relative or parametric offset must satisfy 0 < offset < 1.")
+        return self
+
+
+class SetBezierHandles(ObjectTarget):
+    segment_index: CurveIndex = Field(
+        description="One-based segment index on the curve, or within subpath_index when supplied.",
+    )
+    subpath_index: CurveIndex | None = Field(
+        default=None,
+        description="Optional one-based subpath index.",
+    )
+    start_handle: Point | None = None
+    end_handle: Point | None = None
+    start_node_type: Literal["cusp", "smooth", "symmetrical"] | None = None
+    end_node_type: Literal["cusp", "smooth", "symmetrical"] | None = None
+
+    @model_validator(mode="after")
+    def some_change(self):
+        if all(v is None for v in (self.start_handle, self.end_handle, self.start_node_type, self.end_node_type)):
+            raise ValueError("Supply at least one handle coordinate or node type.")
+        return self
+
+
+class RoundCurveCorners(ObjectTarget):
+    mode: Literal["fillet", "scallop", "chamfer"] = "fillet"
+    radius_mm: float | None = Field(default=None, gt=0.0, le=2000.0)
+    distance_a_mm: float | None = Field(default=None, gt=0.0, le=2000.0)
+    distance_b_mm: float | None = Field(default=None, gt=0.0, le=2000.0)
+    node_indices: list[CurveIndex] | None = Field(
+        default=None, min_length=1, max_length=512,
+        description="Optional one-based distinct node indices; omit to round all eligible corners.",
+    )
+    combine_smooth_segments: bool = True
+
+    @model_validator(mode="after")
+    def valid_corner_params(self):
+        if self.node_indices is not None and len(set(self.node_indices)) != len(self.node_indices):
+            raise ValueError("Node indices must be distinct.")
+        if self.mode in ("fillet", "scallop"):
+            if self.radius_mm is None:
+                raise ValueError("Supply radius_mm for fillet or scallop mode.")
+            if self.distance_a_mm is not None or self.distance_b_mm is not None:
+                raise ValueError("Chamfer distances are only valid in chamfer mode.")
+        else:
+            if self.distance_a_mm is None:
+                raise ValueError("Supply distance_a_mm for chamfer mode.")
+            if self.radius_mm is not None:
+                raise ValueError("radius_mm is not valid in chamfer mode.")
+        return self
+
+
+class CreateBoundaryCopy(Target):
+    shape_id: ObjectID | None = None
+    shape_ids: list[ObjectID] | None = Field(default=None, min_length=1, max_length=128)
+    offset_x_mm: Shift = 0.0
+    offset_y_mm: Shift = 0.0
+    place_on_top: bool = False
+
+    @model_validator(mode="after")
+    def one_source_and_distinct(self):
+        if (self.shape_id is None) == (self.shape_ids is None):
+            raise ValueError("Supply either shape_id or shape_ids.")
+        if self.shape_ids is not None and len(set(self.shape_ids)) != len(self.shape_ids):
+            raise ValueError("Shape IDs must be distinct.")
+        return self
+
+
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
     "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": StyledRect,
@@ -730,7 +848,14 @@ CDR_EDIT_MODELS = {
     "resize_page": ResizePage, "move_page": MovePage,
     "set_layer_state": LayerState, "reorder_layer": ReorderLayer,
 }
+CURVE_MODELS = {
+    "reverse_curve": ReverseCurve, "join_subpaths": JoinSubpaths,
+    "reduce_nodes_copy": ReduceNodesCopy, "remove_overlaps_copy": RemoveOverlapsCopy,
+    "insert_curve_node": InsertCurveNode, "set_bezier_handles": SetBezierHandles,
+    "round_curve_corners": RoundCurveCorners, "create_boundary_copy": CreateBoundaryCopy,
+}
 ADVANCED.update(CDR_EDIT_MODELS)
+ADVANCED.update(CURVE_MODELS)
 ADVANCED.update(DIAGNOSTIC_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}

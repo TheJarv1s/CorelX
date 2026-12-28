@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] - 2026-12-28
+
+- Add 8 curve and laser-cutting operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 98 operations (18 read / 80 write): `reverse_curve`, `join_subpaths`, `reduce_nodes_copy`, `remove_overlaps_copy`, `insert_curve_node`, `set_bezier_handles`, `round_curve_corners`, and `create_boundary_copy`.
+- Keep destructive curve cleanup non-destructive by default: `reduce_nodes_copy` measures geometric deviation and fails closed when `max_deviation_mm` is exceeded, `remove_overlaps_copy` returns an independent overlap-free copy via `Curve.RemoveOverlaps`, and `create_boundary_copy` always keeps source shapes intact (`DeleteSource = False`).
+- Support one-based subpath/segment node insertion (`absolute`, `relative`, `param`), cubic Bézier handle and endpoint node-type editing, subpath reversal/joining within `tolerance_mm`, and whole-curve or per-node `fillet`/`scallop`/`chamfer` rounding (processed in descending node-index order).
+- Add offline contract tests, a runnable `examples/curves.json` batch example, and live CorelDRAW 26.2.0.170 verification.
+
 ## [0.6.0] - 2026-12-25
 
 - Add standalone `corelx-axi` CLI and installable Python package with official TOON encoding, compact catalog, schema lookup and live home context.
