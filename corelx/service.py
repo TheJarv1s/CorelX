@@ -70,7 +70,9 @@ class Service:
         if op == "create_shapes_batch":
             return batch.create(self, record, a)
         if op in HANDLERS:
-            if op in ("format_text", "create_paragraph") and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}:
+            if (op in ("format_text", "create_paragraph", "format_text_range", "set_bullets")
+                    and getattr(a, "font", None) is not None
+                    and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}):
                 raise Fault("FONT", "Font is absent from Corel's installed font list.")
             ctx = SimpleNamespace(draw=self.draw, app=self.draw.app, doc=record.doc, files=record.files, assets=self.assets)
             if op in READ:
