@@ -5,7 +5,10 @@ from queue import Empty, Full, Queue
 from threading import Lock, Thread
 from time import monotonic
 
-from .model import Fault, MODELS, DIAGNOSTIC_MODELS, CDR_EDIT_MODELS, CURVE_MODELS, GEOMETRY_MODELS, TEXT_MODELS
+from .model import (
+    Fault, MODELS, DIAGNOSTIC_MODELS, CDR_EDIT_MODELS, CURVE_MODELS,
+    GEOMETRY_MODELS, TEXT_MODELS, COLOR_EFFECT_MODELS,
+)
 from .service import Service
 
 
@@ -30,7 +33,7 @@ class Ticket(Future):
 
 LONG_OPERATIONS = {"open_template_copy", "impose_grid", "sort_named_groups", "document_tree",
                    "preflight_document", "save_as", "export_preview", "export_pdf", "export_svg",
-                   "publish_pdf", "publish_series", "create_shapes_batch"} | set(DIAGNOSTIC_MODELS) | set(CDR_EDIT_MODELS) | set(CURVE_MODELS) | set(GEOMETRY_MODELS) | set(TEXT_MODELS)
+                   "publish_pdf", "publish_series", "create_shapes_batch"} | set(DIAGNOSTIC_MODELS) | set(CDR_EDIT_MODELS) | set(CURVE_MODELS) | set(GEOMETRY_MODELS) | set(TEXT_MODELS) | set(COLOR_EFFECT_MODELS)
 
 
 class Worker:

@@ -1,10 +1,11 @@
-from . import cdr_edits, diagnostics, geometry, layout, publication, graphics, vectors, effects, editorial, shaping, sheet, text_ops
+from . import bitmap_ops, cdr_edits, color_ops, diagnostics, geometry, layout, publication, graphics, vectors, effects, editorial, shaping, sheet, text_ops
 
 
 HANDLERS = {fn.__name__: fn for fn in (
     shaping.set_frame_columns, shaping.set_drop_shadow, shaping.set_envelope,
     editorial.extend_text_frame, editorial.set_text_tracking, editorial.set_gradient_stops,
     effects.skew_shape, effects.create_blend, effects.set_blend_steps, effects.set_overprint,
+    effects.create_contour_effect, effects.set_lens_effect,
     vectors.outline_to_object_copy, vectors.break_apart_curve_copy, vectors.define_symbol,
     vectors.place_symbol, vectors.set_symbol_fill,
     vectors.reverse_curve, vectors.join_subpaths, vectors.reduce_nodes_copy,
@@ -26,6 +27,8 @@ HANDLERS = {fn.__name__: fn for fn in (
 HANDLERS.update(diagnostics.HANDLERS)
 HANDLERS.update(cdr_edits.HANDLERS)
 HANDLERS.update(text_ops.HANDLERS)
+HANDLERS.update(color_ops.HANDLERS)
+HANDLERS.update(bitmap_ops.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
 DESCRIPTIONS.update(create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
                     impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",

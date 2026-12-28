@@ -252,7 +252,7 @@ class Service:
                     raise Fault("TEMPLATE_LINK", f"Page {page.Index}, shape {sid}. Embed the linked bitmap before copying.")
                 if kind == 0 and inert_marker(shape, doc.Application.ConvertUnits(1, doc.Unit, MM)):
                     continue
-                if kind not in {1, 2, 3, 4, 5, 6, 7, 14, 19}:
+                if kind not in {1, 2, 3, 4, 5, 6, 7, 13, 14, 16, 19}:
                     raise Fault("TEMPLATE_TYPE", f"Page {page.Index}, shape {sid}, unsupported type {kind}. Inspect this object in CorelDRAW.")
 
     def staged_document(self, path):
