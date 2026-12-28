@@ -9,9 +9,16 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.8.0 exposes 106 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.9.0 exposes 114 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 0.9.0
+
+- Eight text and typography operations, bringing the catalog to **114 operations (18 read / 96 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `fit_text_to_path`, `convert_text_kind`, `format_text_range`, `set_paragraph_spacing`, `set_text_frame_alignment`, `set_opentype_features`, `set_bullets`, and `set_drop_cap`.
+- Merge Windows `SYMBOL_CHARSET` font families into `installed_fonts()` so symbol fonts omitted by CorelDRAW v26.2 `App.FontList` are recognized by `list_fonts` and text operations.
+- Verified CorelDRAW v26.2 COM notes: `set_opentype_features` validates tags globally via `App.GetSupportedOpenTypeFeatures()` without per-font GSUB checks; `set_bullets` defaults to the target text font when `font` is omitted and sets `BulletHangingIndent` explicitly.
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [typography example](examples/typography.json).
 
 ## What's new in 0.8.0
 
@@ -108,7 +115,7 @@ flowchart LR
 | Area | Operations |
 | --- | --- |
 | Layout | Pages, layers, guides, groups, alignment, transforms and object order |
-| Type | Linked frames, frame columns, word formatting, font settings and overflow checks |
+| Type | Linked frames, frame columns, text on path, artistic/paragraph conversion, character-range styling, paragraph spacing and indents, vertical alignment, OpenType features, bullets, drop caps, font settings and overflow checks |
 | Illustration | Bézier paths, handle and node editing, corner rounding, node reduction, overlap cleanup, boundary curves, Boolean geometry, symbols, blends and editable envelopes |
 | Appearance | Fills, gradients, outlines, transparency, shadows and overprint controls |
 | Production | Allowlisted assets and template copies, preflight, CDR/PNG/SVG/PDF output and PDF series |

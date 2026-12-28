@@ -967,6 +967,128 @@ class CreateAngledGuide(Target):
     angle_deg: float = Field(ge=-360.0, le=360.0)
 
 
+FontName = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")]
+FontLineStyle = Literal[
+    "none", "single_thin", "single_thin_word", "single_thick",
+    "single_thick_word", "double_thin", "double_thin_word",
+]
+OpenTypeTag = Annotated[str, Field(pattern=r"^[A-Za-z0-9]{4}$")]
+OpenTypeState = Annotated[int, Field(ge=0, le=99)]
+
+
+class FitTextToPath(ObjectTarget):
+    path_id: ObjectID
+    distance_from_path_mm: float | None = Field(default=None, ge=-500.0, le=500.0)
+    offset_mm: float | None = Field(default=None, ge=-2000.0, le=2000.0)
+    orientation: Literal["rotate", "vertical_skew", "horizontal_skew", "upright", "transform"] | None = None
+    placement: Literal["left", "right", "center"] | None = None
+    vert_placement: Literal["custom", "baseline", "ascender", "descender", "center"] | None = None
+    place_on_other_side: bool | None = None
+    quadrant: Literal["left", "right", "top", "bottom"] | None = None
+
+    @model_validator(mode="after")
+    def distinct_shapes(self):
+        if self.shape_id == self.path_id:
+            raise ValueError("shape_id and path_id must be distinct.")
+        return self
+
+
+class ConvertTextKind(ObjectTarget):
+    target: Literal["artistic", "paragraph"]
+
+
+class FormatTextRange(ObjectTarget):
+    start: int = Field(ge=0, le=100000)
+    end: int = Field(ge=1, le=100000)
+    bold: bool | None = None
+    italic: bool | None = None
+    underline: FontLineStyle | None = None
+    strikethru: FontLineStyle | None = None
+    font: FontName | None = None
+    size_pt: float | None = Field(default=None, gt=0.0, le=300.0)
+    case: Literal["normal", "small_caps", "all_caps"] | None = None
+    position: Literal["normal", "subscript", "superscript"] | None = None
+    char_spacing: float | None = Field(default=None, ge=-50.0, le=200.0)
+    range_kerning: int | None = Field(default=None, ge=-500, le=500)
+    fill: RGBColor | CMYKColor | None = None
+
+    @model_validator(mode="after")
+    def valid_range_and_style(self):
+        if self.start >= self.end:
+            raise ValueError("start must be strictly less than end.")
+        if all(
+            v is None
+            for v in (
+                self.bold, self.italic, self.underline, self.strikethru,
+                self.font, self.size_pt, self.case, self.position,
+                self.char_spacing, self.range_kerning, self.fill,
+            )
+        ):
+            raise ValueError("Supply at least one formatting property.")
+        return self
+
+
+class SetParagraphSpacing(ObjectTarget):
+    paragraph_index: int | None = Field(default=None, ge=1, le=4096)
+    line_spacing_type: Literal["percent_char_height", "pt", "percent_point_size"] | None = None
+    line_spacing: float | None = Field(default=None, gt=0.0, le=1000.0)
+    para_before: float | None = Field(default=None, ge=0.0, le=1000.0)
+    para_after: float | None = Field(default=None, ge=0.0, le=1000.0)
+    first_line_indent_mm: float | None = Field(default=None, ge=-500.0, le=500.0)
+    left_indent_mm: float | None = Field(default=None, ge=0.0, le=500.0)
+    right_indent_mm: float | None = Field(default=None, ge=0.0, le=500.0)
+
+    @model_validator(mode="after")
+    def some_spacing(self):
+        if all(
+            v is None
+            for v in (
+                self.line_spacing_type, self.line_spacing, self.para_before,
+                self.para_after, self.first_line_indent_mm, self.left_indent_mm,
+                self.right_indent_mm,
+            )
+        ):
+            raise ValueError("Supply at least one spacing or indent property.")
+        return self
+
+
+class SetTextFrameAlignment(ObjectTarget):
+    alignment: Literal["top", "center", "bottom", "full"]
+
+
+class SetOpenTypeFeatures(ObjectTarget):
+    features: dict[OpenTypeTag, OpenTypeState] = Field(min_length=1, max_length=32)
+    start: int | None = Field(default=None, ge=0, le=100000)
+    end: int | None = Field(default=None, ge=1, le=100000)
+
+    @model_validator(mode="after")
+    def valid_optional_range(self):
+        if (self.start is None) != (self.end is None):
+            raise ValueError("Supply both start and end, or omit both.")
+        if self.start is not None and self.start >= self.end:
+            raise ValueError("start must be strictly less than end.")
+        return self
+
+
+class SetBullets(ObjectTarget):
+    enabled: bool = True
+    paragraph_index: int | None = Field(default=None, ge=1, le=4096)
+    symbol: str = Field(default="\u2022", min_length=1, max_length=4, pattern=r"^[^\x00-\x1f\x7f]+$")
+    font: FontName | None = None
+    size_pt: float = Field(default=0.0, ge=0.0, le=300.0)
+    baseline_shift_pt: float = Field(default=0.0, ge=-200.0, le=200.0)
+    horizontal_position_mm: float = Field(default=0.0, ge=0.0, le=500.0)
+    hanging_indent: bool = True
+
+
+class SetDropCap(ObjectTarget):
+    enabled: bool = True
+    paragraph_index: int | None = Field(default=None, ge=1, le=4096)
+    lines_dropped: int = Field(default=3, ge=1, le=20)
+    distance_from_text_mm: float = Field(default=0.0, ge=0.0, le=200.0)
+    hanging_indent: bool = False
+
+
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
     "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": StyledRect,
@@ -1021,9 +1143,16 @@ GEOMETRY_MODELS = {
     "create_connector": CreateConnector, "repeat_shapes": RepeatShapes,
     "set_rotation_center": SetRotationCenter, "create_angled_guide": CreateAngledGuide,
 }
+TEXT_MODELS = {
+    "fit_text_to_path": FitTextToPath, "convert_text_kind": ConvertTextKind,
+    "format_text_range": FormatTextRange, "set_paragraph_spacing": SetParagraphSpacing,
+    "set_text_frame_alignment": SetTextFrameAlignment, "set_opentype_features": SetOpenTypeFeatures,
+    "set_bullets": SetBullets, "set_drop_cap": SetDropCap,
+}
 ADVANCED.update(CDR_EDIT_MODELS)
 ADVANCED.update(CURVE_MODELS)
 ADVANCED.update(GEOMETRY_MODELS)
+ADVANCED.update(TEXT_MODELS)
 ADVANCED.update(DIAGNOSTIC_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}

@@ -519,10 +519,10 @@ class GeometryMockComTests(unittest.TestCase):
 class FourTransportParityV08Tests(unittest.IsolatedAsyncioTestCase):
     async def test_all_106_operations_match_across_mcp_http_json_cli_and_axi(self):
         core_rows = {op["name"]: op for op in catalog()}
-        self.assertEqual(len(core_rows), 106)
-        self.assertEqual(len(MODELS), 106)
+        self.assertEqual(len(core_rows), 114)
+        self.assertEqual(len(MODELS), 114)
         self.assertEqual(len(READ), 18)
-        self.assertEqual(len(MODELS) - len(READ), 88)
+        self.assertEqual(len(MODELS) - len(READ), 96)
         self.assertTrue(GEOMETRY_OPS <= set(core_rows))
 
         # 1. HTTP REST transport (/v1/operations)
@@ -584,7 +584,7 @@ class FourTransportParityV08Tests(unittest.IsolatedAsyncioTestCase):
             page_data = json.loads(proc.stdout)
             total = page_data["total"]
             axi_items.extend(page_data["items"])
-        self.assertEqual(total, 106)
+        self.assertEqual(total, 114)
         axi_names = {item["name"]: item["access"] for item in axi_items}
         self.assertEqual(set(axi_names), set(core_rows))
         for name, row in core_rows.items():

@@ -1,7 +1,9 @@
 from dataclasses import dataclass
 import logging
 from hashlib import sha256
+import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
@@ -13,6 +15,61 @@ from .assets import Assets, closed_cdr, declared_fonts, read_local
 from .tree import inert_marker, walk
 from .model import Fault, PAGE_SHAPES, READ, validate
 from .storage import Storage, plain
+
+
+def _windows_symbol_fonts():
+    """Return installed Windows SYMBOL_CHARSET font families omitted by CorelDRAW v26.2 App.FontList."""
+    if sys.platform != "win32" or os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    if not hasattr(ctypes, "WinDLL") or not hasattr(ctypes, "WINFUNCTYPE"):
+        return []
+
+    class LOGFONTW(ctypes.Structure):
+        _fields_ = [
+            ("lfHeight", wintypes.LONG), ("lfWidth", wintypes.LONG),
+            ("lfEscapement", wintypes.LONG), ("lfOrientation", wintypes.LONG),
+            ("lfWeight", wintypes.LONG), ("lfItalic", wintypes.BYTE),
+            ("lfUnderline", wintypes.BYTE), ("lfStrikeOut", wintypes.BYTE),
+            ("lfCharSet", wintypes.BYTE), ("lfOutPrecision", wintypes.BYTE),
+            ("lfClipPrecision", wintypes.BYTE), ("lfQuality", wintypes.BYTE),
+            ("lfPitchAndFamily", wintypes.BYTE), ("lfFaceName", wintypes.WCHAR * 32),
+        ]
+
+    enum_proc = ctypes.WINFUNCTYPE(
+        ctypes.c_int, ctypes.POINTER(LOGFONTW), ctypes.c_void_p, wintypes.DWORD, wintypes.LPARAM
+    )
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    user32.GetDC.argtypes = [wintypes.HWND]
+    user32.GetDC.restype = wintypes.HDC
+    user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    user32.ReleaseDC.restype = ctypes.c_int
+    gdi32.EnumFontFamiliesExW.argtypes = [
+        wintypes.HDC, ctypes.POINTER(LOGFONTW), enum_proc, wintypes.LPARAM, wintypes.DWORD
+    ]
+    gdi32.EnumFontFamiliesExW.restype = ctypes.c_int
+
+    names = set()
+
+    def callback(lf, _tm, _font_type, _lparam):
+        face = lf.contents.lfFaceName
+        if face and not face.startswith("@"):
+            names.add(face)
+        return 1
+
+    hdc = user32.GetDC(None)
+    if not hdc:
+        return []
+    try:
+        lf = LOGFONTW()
+        lf.lfCharSet = 2  # SYMBOL_CHARSET
+        gdi32.EnumFontFamiliesExW(hdc, ctypes.byref(lf), enum_proc(callback), 0, 0)
+    finally:
+        user32.ReleaseDC(None, hdc)
+    return sorted(names)
 
 
 @dataclass
@@ -70,7 +127,9 @@ class Service:
         if op == "create_shapes_batch":
             return batch.create(self, record, a)
         if op in HANDLERS:
-            if op in ("format_text", "create_paragraph") and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}:
+            if (op in ("format_text", "create_paragraph", "format_text_range", "set_bullets")
+                    and getattr(a, "font", None) is not None
+                    and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}):
                 raise Fault("FONT", "Font is absent from Corel's installed font list.")
             ctx = SimpleNamespace(draw=self.draw, app=self.draw.app, doc=record.doc, files=record.files, assets=self.assets)
             if op in READ:
@@ -97,7 +156,14 @@ class Service:
     def installed_fonts(self):
         if self.fonts is None:
             collection = self.draw.app.FontList
-            self.fonts = [collection.Item(i) for i in range(1, collection.Count + 1)]
+            fonts = [collection.Item(i) for i in range(1, collection.Count + 1)]
+            if isinstance(self.draw, Draw):
+                seen = {f.casefold() for f in fonts}
+                for sym in _windows_symbol_fonts():
+                    if sym.casefold() not in seen:
+                        fonts.append(sym)
+                        seen.add(sym.casefold())
+            self.fonts = fonts
         return self.fonts
 
     def create(self, a):

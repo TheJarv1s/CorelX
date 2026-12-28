@@ -2,9 +2,22 @@
 
 Агенту нужны объекты, которые можно найти, изменить и снова измерить. CorelX работает с собственными многостраничными документами и отдельными копиями разрешённых шаблонов. Координаты отсчитываются от левого верхнего угла страницы в миллиметрах, кегль задаётся в пунктах, поворот в градусах. `shape_id` имеет смысл внутри конкретного документа. Агент получает идентификатор при создании объекта и передаёт его вместе с `doc_id` и текущей `revision`. Каждая успешная запись возвращает новую ревизию.
 
-## Что открыто сейчас (0.8.0: 106 операций)
+## Что открыто сейчас (0.9.0: 114 операций)
 
 [Диагностика, редактирование готовых CDR, вылеты, PowerClip и детальный preflight](docs/roadmap-19.md).
+
+### Текст и типографика (0.9.0)
+
+| Инструмент | Параметры и результат | API v26 |
+|---|---|---|
+| `fit_text_to_path` | Размещает редактируемый текст вдоль векторного контура (`path_id`: прямоугольник, эллипс, кривая или полигон) с настройкой `distance_from_path_mm`, `offset_mm`, `orientation`, `placement`, `vert_placement`, `place_on_other_side` и `quadrant` (для замкнутых контуров). Отклоняет PowerClip, связанные рамки и уже привязанный текст. | `Text.FitToPath` · `TextOnPath` |
+| `convert_text_kind` | Конвертирует одиночный редактируемый текст между фигурным (`artistic`) и абзацным (`paragraph`), проверяя сохранение полной строки `Story.Text` (с нормализацией переводов строк). Отклоняет переполненный абзацный текст при переводе в `artistic`, связанные рамки, текст в контейнере и текст по контуру. | `Text.ConvertToArtistic` · `Text.ConvertToParagraph` |
+| `format_text_range` | Форматирует диапазон символов `[start, end)` (0-индексация в Python, переводится в смещения UTF-16 для COM): `font`, `size_pt`, `bold`, `italic`, `underline`, `strikethru`, `case`, `position`, `char_spacing`, `range_kerning`, `fill`. Поддерживает проверку заливки на многострочных диапазонах. | `Text.Range` · `TextRange.Fill.ApplyUniformFill` |
+| `set_paragraph_spacing` | Настраивает межстрочный интервал (`line_spacing_type`, `line_spacing`), отбивки `para_before`/`para_after` и отступы в мм (`first_line_indent_mm`, `left_indent_mm`, `right_indent_mm`) для всей истории или одного абзаца (`paragraph_index`, с 1). Отступы требуют абзацного текста; для многоабзацной истории обходит потерю параметров v26.2 при `-1.0`. | `TextRange.SetLineSpacing` · `TextRange.FirstLineIndent` · `LeftIndent` · `RightIndent` |
+| `set_text_frame_alignment` | Задаёт вертикальное выравнивание (`top`, `center`, `bottom`, `full`) для одиночной абзацной текстовой рамки. | `TextFrame.VerticalAlignment` |
+| `set_opentype_features` | Включает или отключает 4-символьные OpenType-теги (`features: {tag: state}`) на всей истории или диапазоне `[start, end)` с проверкой обратного чтения. **Ограничение v26.2 COM:** допустимость тегов проверяется глобально через `App.GetSupportedOpenTypeFeatures()`, без по-гарнитурной проверки наличия GSUB-таблицы в выбранном шрифте. | `App.GetSupportedOpenTypeFeatures` · `TextRange.SetOpenTypeFeature` · `TextRange.GetOpenTypeFeature` |
+| `set_bullets` | Включает или снимает маркированный список (`enabled`, `paragraph_index`, `symbol`, `font`, `size_pt`, `baseline_shift_pt`, `horizontal_position_mm`, `hanging_indent`) в абзацной рамке. Если `font` не задан, по умолчанию используется текущий шрифт целевого текста (а не фиксированный symbol-шрифт); для явных symbol-шрифтов Windows `installed_fonts()` дополняет `App.FontList` шрифтами `SYMBOL_CHARSET` через `EnumFontFamiliesExW`. Свойство `BulletHangingIndent` назначается явно после `ApplyBulletEffect`. | `TextRange.ApplyBulletEffect` · `TextRange.ApplyNoEffect` · `TextRange.BulletHangingIndent` |
+| `set_drop_cap` | Включает или снимает буквицу (`enabled`, `paragraph_index`, `lines_dropped`, `distance_from_text_mm`, `hanging_indent`) для всей истории или одного абзаца абзацной рамки. | `TextRange.ApplyDropCapEffect` · `TextRange.ApplyNoEffect` |
 
 ### Геометрия, размеры, соединители и раскладка (0.8.0)
 
