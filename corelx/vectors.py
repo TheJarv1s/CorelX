@@ -1,5 +1,6 @@
 """Native v26 vector fabrication, curve/laser-cutting edits, and document-local symbols on guarded scratch pages."""
-from math import hypot, isfinite
+from contextlib import contextmanager
+from math import hypot, isclose, isfinite
 
 from .draw import MM, bounds, check_size, items, same
 from .editing import color_values, inside, native_color, place
@@ -175,11 +176,44 @@ def from_page_xy(doc, page, x, y):
     return doc_to_mm(doc, x - page.LeftX), doc_to_mm(doc, page.TopY - y)
 
 
-def _delete_quietly(obj):
+def _is_dirty(doc):
+    try:
+        return bool(doc.Dirty)
+    except Exception:
+        return False
+
+
+def _restore_dirty(doc, was_dirty):
+    try:
+        doc.Dirty = was_dirty
+    except Exception:
+        pass
+
+
+def _delete_quietly(obj, doc=None, was_dirty=None):
     try:
         obj.Delete()
     except Exception:
         pass
+    if doc is not None and was_dirty is not None:
+        _restore_dirty(doc, was_dirty)
+
+
+@contextmanager
+def _command_group(doc, label):
+    begin = getattr(doc, "BeginCommandGroup", None)
+    end = getattr(doc, "EndCommandGroup", None)
+    if begin is not None and end is not None:
+        begin("CorelX " + label)
+        try:
+            yield
+        finally:
+            try:
+                end()
+            except Exception:
+                pass
+    else:
+        yield
 
 
 def _resolve_subpath(curve, subpath_index):
@@ -274,11 +308,13 @@ def reverse_curve(c, a):
     if a.subpath_index is not None:
         sp = _resolve_subpath(curve, a.subpath_index)
         before = bool(sp.IsClockwise) if sp.Closed else None
-        sp.ReverseDirection()
+        with _command_group(c.doc, "reverse curve"):
+            sp.ReverseDirection()
         after = bool(sp.IsClockwise) if sp.Closed else None
     else:
         before = [bool(sp.IsClockwise) if sp.Closed else None for sp in items(curve.SubPaths, limit=_MAX_CURVE_NODES)]
-        curve.ReverseDirection()
+        with _command_group(c.doc, "reverse curve"):
+            curve.ReverseDirection()
         after = [bool(sp.IsClockwise) if sp.Closed else None for sp in items(curve.SubPaths, limit=_MAX_CURVE_NODES)]
     return {**row(p, src), "subpath_index": a.subpath_index, "subpaths": curve.SubPaths.Count,
             "clockwise_before": before, "clockwise_after": after}
@@ -294,7 +330,8 @@ def join_subpaths(c, a):
     nodes_before = curve.Nodes.Count
     closed_before = bool(curve.Closed)
     tol = mm_to_doc(c.doc, a.tolerance_mm)
-    curve.JoinTouchingSubpaths(a.allow_reversals, tol)
+    with _command_group(c.doc, "join subpaths"):
+        curve.JoinTouchingSubpaths(a.allow_reversals, tol)
     return {**row(p, src), "subpaths_before": subpaths_before, "subpaths_after": curve.SubPaths.Count,
             "nodes_before": nodes_before, "nodes_after": curve.Nodes.Count,
             "closed_before": closed_before, "closed_after": bool(curve.Closed),
@@ -313,30 +350,32 @@ def reduce_nodes_copy(c, a):
     closed_before = bool(src_curve.Closed)
     area_before = doc_area_to_mm2(c.doc, src_curve.Area) if closed_before else None
     before_segments = _extract_curve_segments(c.doc, p, src_curve)
-    duplicate = src.Duplicate(0.0, 0.0)
-    if same(duplicate, src):
-        raise Fault("CONTEXT", "Expected an independent curve copy.")
-    try:
-        amount = -1.0 if a.amount is None else float(a.amount)
-        duplicate.Curve.AutoReduceNodes(amount, False)
-        if duplicate.Type != 3 or duplicate.StaticID == a.shape_id or duplicate.Curve.Nodes.Count < 2:
-            raise Fault("VERIFY", "Corel did not produce a valid reduced curve copy.")
-        after_segments = _extract_curve_segments(c.doc, p, duplicate.Curve)
-        deviation = curve_max_deviation_mm(before_segments, after_segments)
-        if a.max_deviation_mm is not None and deviation > a.max_deviation_mm:
-            raise Fault("DEVIATION", f"Reduced curve deviation {deviation:.4f} mm exceeds limit {a.max_deviation_mm} mm.")
-        duplicate.Name = ""
-        after_curve = duplicate.Curve
-        closed_after = bool(after_curve.Closed)
-        return {**row(p, duplicate), "source_id": a.shape_id,
-                "nodes_before": nodes_before, "nodes_after": after_curve.Nodes.Count,
-                "length_before_mm": length_before, "length_after_mm": doc_to_mm(c.doc, after_curve.Length),
-                "area_before_mm2": area_before,
-                "area_after_mm2": doc_area_to_mm2(c.doc, after_curve.Area) if closed_after else None,
-                "max_deviation_mm": deviation}
-    except Exception:
-        _delete_quietly(duplicate)
-        raise
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "reduce nodes copy"):
+        duplicate = src.Duplicate(0.0, 0.0)
+        if same(duplicate, src):
+            raise Fault("CONTEXT", "Expected an independent curve copy.")
+        try:
+            amount = -1.0 if a.amount is None else float(a.amount)
+            duplicate.Curve.AutoReduceNodes(amount, False)
+            if duplicate.Type != 3 or duplicate.StaticID == a.shape_id or duplicate.Curve.Nodes.Count < 2:
+                raise Fault("VERIFY", "Corel did not produce a valid reduced curve copy.")
+            after_segments = _extract_curve_segments(c.doc, p, duplicate.Curve)
+            deviation = curve_max_deviation_mm(before_segments, after_segments)
+            if a.max_deviation_mm is not None and deviation > a.max_deviation_mm:
+                raise Fault("DEVIATION", f"Reduced curve deviation {deviation:.4f} mm exceeds limit {a.max_deviation_mm} mm.")
+            duplicate.Name = ""
+        except Exception:
+            _delete_quietly(duplicate, c.doc, was_dirty)
+            raise
+    after_curve = duplicate.Curve
+    closed_after = bool(after_curve.Closed)
+    return {**row(p, duplicate), "source_id": a.shape_id,
+            "nodes_before": nodes_before, "nodes_after": after_curve.Nodes.Count,
+            "length_before_mm": length_before, "length_after_mm": doc_to_mm(c.doc, after_curve.Length),
+            "area_before_mm2": area_before,
+            "area_after_mm2": doc_area_to_mm2(c.doc, after_curve.Area) if closed_after else None,
+            "max_deviation_mm": deviation}
 
 
 def remove_overlaps_copy(c, a):
@@ -349,26 +388,28 @@ def remove_overlaps_copy(c, a):
     subpaths_before = src_curve.SubPaths.Count
     nodes_before = src_curve.Nodes.Count
     length_before = doc_to_mm(c.doc, src_curve.Length)
-    duplicate = src.Duplicate(0.0, 0.0)
-    if same(duplicate, src):
-        raise Fault("CONTEXT", "Expected an independent curve copy.")
-    try:
-        cleaned = duplicate.Curve.RemoveOverlaps()
-        if cleaned is None or cleaned.SubPaths.Count < 1 or cleaned.Nodes.Count < 2:
-            raise Fault("EMPTY_RESULT", "RemoveOverlaps produced an empty curve.")
-        duplicate.Curve.CopyAssign(cleaned)
-        if (duplicate.Type != 3 or duplicate.StaticID == a.shape_id
-                or duplicate.Curve.SubPaths.Count < 1 or duplicate.Curve.Nodes.Count < 2):
-            raise Fault("VERIFY", "Corel did not produce a valid overlap-free curve copy.")
-        duplicate.Name = ""
-        after_curve = duplicate.Curve
-        return {**row(p, duplicate), "source_id": a.shape_id,
-                "subpaths_before": subpaths_before, "subpaths_after": after_curve.SubPaths.Count,
-                "nodes_before": nodes_before, "nodes_after": after_curve.Nodes.Count,
-                "length_before_mm": length_before, "length_after_mm": doc_to_mm(c.doc, after_curve.Length)}
-    except Exception:
-        _delete_quietly(duplicate)
-        raise
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "remove overlaps copy"):
+        duplicate = src.Duplicate(0.0, 0.0)
+        if same(duplicate, src):
+            raise Fault("CONTEXT", "Expected an independent curve copy.")
+        try:
+            cleaned = duplicate.Curve.RemoveOverlaps()
+            if cleaned is None or cleaned.SubPaths.Count < 1 or cleaned.Nodes.Count < 2:
+                raise Fault("EMPTY_RESULT", "RemoveOverlaps produced an empty curve.")
+            duplicate.Curve.CopyAssign(cleaned)
+            if (duplicate.Type != 3 or duplicate.StaticID == a.shape_id
+                    or duplicate.Curve.SubPaths.Count < 1 or duplicate.Curve.Nodes.Count < 2):
+                raise Fault("VERIFY", "Corel did not produce a valid overlap-free curve copy.")
+            duplicate.Name = ""
+        except Exception:
+            _delete_quietly(duplicate, c.doc, was_dirty)
+            raise
+    after_curve = duplicate.Curve
+    return {**row(p, duplicate), "source_id": a.shape_id,
+            "subpaths_before": subpaths_before, "subpaths_after": after_curve.SubPaths.Count,
+            "nodes_before": nodes_before, "nodes_after": after_curve.Nodes.Count,
+            "length_before_mm": length_before, "length_after_mm": doc_to_mm(c.doc, after_curve.Length)}
 
 
 def insert_curve_node(c, a):
@@ -391,7 +432,8 @@ def insert_curve_node(c, a):
     else:
         offset_value = float(a.offset)
     nodes_before = curve.Nodes.Count
-    node = target.AddNodeAt(offset_value, offset_code)
+    with _command_group(c.doc, "insert curve node"):
+        node = target.AddNodeAt(offset_value, offset_code)
     if node is None or curve.Nodes.Count != nodes_before + 1:
         raise Fault("VERIFY", "Corel did not insert a curve node.")
     nx, ny = from_page_xy(c.doc, p, node.PositionX, node.PositionY)
@@ -410,19 +452,20 @@ def set_bezier_handles(c, a):
         inside(p, a.start_handle.x_mm, a.start_handle.y_mm)
     if a.end_handle is not None:
         inside(p, a.end_handle.x_mm, a.end_handle.y_mm)
-    if a.start_handle is not None or a.end_handle is not None:
-        if seg.Type != 1:
-            seg.Type = 1
-    if a.start_node_type is not None:
-        seg.StartNode.Type = _NODE_TYPES[a.start_node_type]
-    if a.end_node_type is not None:
-        seg.EndNode.Type = _NODE_TYPES[a.end_node_type]
-    if a.start_handle is not None:
-        sx, sy = to_page_xy(c.doc, p, a.start_handle.x_mm, a.start_handle.y_mm)
-        seg.SetStartingControlPointPosition(sx, sy)
-    if a.end_handle is not None:
-        ex, ey = to_page_xy(c.doc, p, a.end_handle.x_mm, a.end_handle.y_mm)
-        seg.SetEndingControlPointPosition(ex, ey)
+    with _command_group(c.doc, "set bezier handles"):
+        if a.start_handle is not None or a.end_handle is not None:
+            if seg.Type != 1:
+                seg.Type = 1
+        if a.start_node_type is not None:
+            seg.StartNode.Type = _NODE_TYPES[a.start_node_type]
+        if a.end_node_type is not None:
+            seg.EndNode.Type = _NODE_TYPES[a.end_node_type]
+        if a.start_handle is not None:
+            sx, sy = to_page_xy(c.doc, p, a.start_handle.x_mm, a.start_handle.y_mm)
+            seg.SetStartingControlPointPosition(sx, sy)
+        if a.end_handle is not None:
+            ex, ey = to_page_xy(c.doc, p, a.end_handle.x_mm, a.end_handle.y_mm)
+            seg.SetEndingControlPointPosition(ex, ey)
     start_mm = list(from_page_xy(c.doc, p, seg.StartingControlPointX, seg.StartingControlPointY))
     end_mm = list(from_page_xy(c.doc, p, seg.EndingControlPointX, seg.EndingControlPointY))
     return {**row(p, src), "subpath_index": a.subpath_index, "segment_index": a.segment_index,
@@ -437,35 +480,51 @@ def round_curve_corners(c, a):
     plain_vector(src)
     curve = src.Curve
     nodes_before = curve.Nodes.Count
+    length_before = float(curve.Length)
     if a.mode in ("fillet", "scallop"):
         radius = mm_to_doc(c.doc, a.radius_mm)
     else:
         dist_a = mm_to_doc(c.doc, a.distance_a_mm)
         dist_b = mm_to_doc(c.doc, a.distance_a_mm if a.distance_b_mm is None else a.distance_b_mm)
+    was_dirty = _is_dirty(c.doc)
     if a.node_indices is not None:
         if any(idx > nodes_before for idx in a.node_indices):
             raise Fault("NOT_FOUND", "Node index not found.")
-        targets = [(idx, curve.Nodes.Item(idx)) for idx in a.node_indices]
         applied = 0
-        for idx, node in targets:
-            if a.mode == "fillet":
-                ok = bool(node.Fillet(radius, a.combine_smooth_segments))
-            elif a.mode == "scallop":
-                ok = bool(node.Scallop(radius, a.combine_smooth_segments))
-            else:
-                ok = bool(node.Chamfer(dist_a, dist_b, a.combine_smooth_segments))
-            if not ok:
-                if applied > 0:
-                    raise Fault("MUTATION_UNCERTAIN", f"Corner {a.mode} failed at node {idx} after modifying earlier nodes.")
-                raise Fault("GEOMETRY", f"Corel could not apply {a.mode} to node {idx}.")
-            applied += 1
+        with _command_group(c.doc, "round curve corners"):
+            # CorelDRAW IVGNode handles are index-bound; rounding a lower index inserts
+            # nodes before higher indices and shifts them. Always process descending.
+            for idx in sorted(a.node_indices, reverse=True):
+                node = curve.Nodes.Item(idx)
+                prev_nodes = curve.Nodes.Count
+                prev_length = float(curve.Length)
+                if a.mode == "fillet":
+                    ok = bool(node.Fillet(radius, a.combine_smooth_segments))
+                elif a.mode == "scallop":
+                    ok = bool(node.Scallop(radius, a.combine_smooth_segments))
+                else:
+                    ok = bool(node.Chamfer(dist_a, dist_b, a.combine_smooth_segments))
+                changed = (curve.Nodes.Count != prev_nodes
+                           or not isclose(float(curve.Length), prev_length, abs_tol=1e-6))
+                if not ok or not changed:
+                    if applied > 0:
+                        raise Fault("MUTATION_UNCERTAIN", f"Corner {a.mode} failed at node {idx} after modifying earlier nodes.")
+                    _restore_dirty(c.doc, was_dirty)
+                    raise Fault("GEOMETRY", f"Corel could not apply {a.mode} to node {idx}.")
+                applied += 1
     else:
-        if a.mode == "fillet":
-            src.Fillet(radius, a.combine_smooth_segments)
-        elif a.mode == "scallop":
-            src.Scallop(radius, a.combine_smooth_segments)
-        else:
-            src.Chamfer(dist_a, dist_b, a.combine_smooth_segments)
+        with _command_group(c.doc, "round curve corners"):
+            if a.mode == "fillet":
+                src.Fillet(radius, a.combine_smooth_segments)
+            elif a.mode == "scallop":
+                src.Scallop(radius, a.combine_smooth_segments)
+            else:
+                src.Chamfer(dist_a, dist_b, a.combine_smooth_segments)
+            changed = (src.Curve.Nodes.Count != nodes_before
+                       or not isclose(float(src.Curve.Length), length_before, abs_tol=1e-6))
+            if not changed:
+                _restore_dirty(c.doc, was_dirty)
+                raise Fault("GEOMETRY", f"Corel could not apply {a.mode} with the requested radius or distance.")
     return {**row(p, src), "mode": a.mode, "nodes_before": nodes_before,
             "nodes_after": src.Curve.Nodes.Count, "node_indices": a.node_indices}
 
@@ -478,21 +537,25 @@ def create_boundary_copy(c, a):
     room(p, 1)
     dx = mm_to_doc(c.doc, a.offset_x_mm)
     dy = -mm_to_doc(c.doc, a.offset_y_mm)
-    if len(sources) == 1:
-        result = sources[0].CreateBoundary(dx, dy, a.place_on_top, False)
-    else:
-        result = shape_range(c, sources).CreateBoundary(dx, dy, a.place_on_top, False)
-    if result is None:
-        raise Fault("EMPTY_RESULT", "CreateBoundary produced no shape.")
-    if result.Type != 3 or result.StaticID in set(ids) or result.Curve.Nodes.Count < 2:
-        _delete_quietly(result)
-        raise Fault("VERIFY", "Corel did not produce an independent boundary curve copy.")
-    if a.place_on_top:
-        same_layer = [s for s in sources if s.Layer.Name == result.Layer.Name]
-        if any(s.ZOrder < result.ZOrder for s in same_layer):
-            _delete_quietly(result)
-            raise Fault("VERIFY", "Corel did not place the boundary copy on top of the source shapes.")
-    result.Name = ""
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "create boundary copy"):
+        if len(sources) == 1:
+            result = sources[0].CreateBoundary(0.0, 0.0, a.place_on_top, False)
+        else:
+            result = shape_range(c, sources).CreateBoundary(0.0, 0.0, a.place_on_top, False)
+        if result is None:
+            raise Fault("EMPTY_RESULT", "CreateBoundary produced no shape.")
+        if result.Type != 3 or result.StaticID in set(ids) or result.Curve.Nodes.Count < 2:
+            _delete_quietly(result, c.doc, was_dirty)
+            raise Fault("VERIFY", "Corel did not produce an independent boundary curve copy.")
+        if a.place_on_top:
+            same_layer = [s for s in sources if s.Layer.Name == result.Layer.Name]
+            if any(s.ZOrder < result.ZOrder for s in same_layer):
+                _delete_quietly(result, c.doc, was_dirty)
+                raise Fault("VERIFY", "Corel did not place the boundary copy on top of the source shapes.")
+        if dx != 0.0 or dy != 0.0:
+            result.Move(dx, dy)
+        result.Name = ""
     return {**row(p, result), "source_ids": ids, "place_on_top": a.place_on_top,
             "z_order": result.ZOrder, "nodes": result.Curve.Nodes.Count,
             "subpaths": result.Curve.SubPaths.Count}

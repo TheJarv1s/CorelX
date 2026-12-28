@@ -51,10 +51,10 @@ def test():
     health, _, _ = invoke("health","--activate")
     initial = health["documents"]
     home, home_toon, _ = invoke("home","--activate",fmt="toon")
-    assert home["connection"]["state"] == "connected" and home["operations"] == 90
+    assert home["connection"]["state"] == "connected" and home["operations"] == 98
     ops_json,j, _ = invoke("operations","--limit","100")
     ops_toon,t,_ = invoke("operations","--limit","100",fmt="toon")
-    assert ops_json == ops_toon and ops_json["total"] == 90
+    assert ops_json == ops_toon and ops_json["total"] == 98
     schema, _, _ = invoke("schema","impose_grid","--full")
     assert "bleed_mm" in schema["schema"]["properties"]
     path = plan("geometry.json", [

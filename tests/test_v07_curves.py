@@ -244,7 +244,31 @@ class CurveLogicAndMockComTests(unittest.TestCase):
 
     def test_reduce_nodes_copy_uses_zero_duplicate_offset_and_fails_closed_on_deviation(self):
         page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0, Shapes=_FakeCollection([]))
-        doc = SimpleNamespace(Unit=MM, ActivePage=page)
+        doc = SimpleNamespace(Unit=MM, ActivePage=page, Dirty=False)
+        src = _make_curve_shape(10, [_make_line_segment(10, 90, 20, 90), _make_line_segment(20, 90, 20, 80)])
+        dup = _make_curve_shape(11, [_make_line_segment(10, 88, 20, 88), _make_line_segment(20, 88, 20, 80)])
+        dup.Delete = Mock()
+        dup.Curve.AutoReduceNodes = Mock()
+
+        def _duplicate(dx, dy):
+            doc.Dirty = True
+            return dup
+
+        src.Duplicate = Mock(side_effect=_duplicate)
+        ctx = SimpleNamespace(doc=doc, app=SimpleNamespace())
+        args = CURVE_MODELS["reduce_nodes_copy"].model_validate({**DOC, "shape_id": 10, "max_deviation_mm": 0.5})
+        with patch.object(vectors, "shape", return_value=src), patch.object(vectors, "room"):
+            with self.assertRaises(Fault) as failed:
+                vectors.reduce_nodes_copy(ctx, args)
+        self.assertEqual(failed.exception.code, "DEVIATION")
+        src.Duplicate.assert_called_once_with(0.0, 0.0)
+        dup.Curve.AutoReduceNodes.assert_called_once_with(-1.0, False)
+        dup.Delete.assert_called_once()
+        self.assertFalse(doc.Dirty)
+
+    def test_rollback_preserves_prior_dirty_flag(self):
+        page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0, Shapes=_FakeCollection([]))
+        doc = SimpleNamespace(Unit=MM, ActivePage=page, Dirty=True)
         src = _make_curve_shape(10, [_make_line_segment(10, 90, 20, 90), _make_line_segment(20, 90, 20, 80)])
         dup = _make_curve_shape(11, [_make_line_segment(10, 88, 20, 88), _make_line_segment(20, 88, 20, 80)])
         dup.Delete = Mock()
@@ -256,9 +280,8 @@ class CurveLogicAndMockComTests(unittest.TestCase):
             with self.assertRaises(Fault) as failed:
                 vectors.reduce_nodes_copy(ctx, args)
         self.assertEqual(failed.exception.code, "DEVIATION")
-        src.Duplicate.assert_called_once_with(0.0, 0.0)
-        dup.Curve.AutoReduceNodes.assert_called_once_with(-1.0, False)
         dup.Delete.assert_called_once()
+        self.assertTrue(doc.Dirty)
 
     def test_remove_overlaps_copy_deletes_duplicate_on_empty_result(self):
         page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0, Shapes=_FakeCollection([]))
@@ -277,14 +300,14 @@ class CurveLogicAndMockComTests(unittest.TestCase):
         src.Duplicate.assert_called_once_with(0.0, 0.0)
         dup.Delete.assert_called_once()
 
-    def test_round_curve_corners_checks_node_bool_return(self):
+    def test_round_curve_corners_checks_node_bool_return_and_noop_oversized_radius(self):
         page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0)
-        doc = SimpleNamespace(Unit=MM, ActivePage=page)
+        doc = SimpleNamespace(Unit=MM, ActivePage=page, Dirty=False)
         n1, n2 = SimpleNamespace(Fillet=Mock(return_value=False)), SimpleNamespace(Fillet=Mock(return_value=True))
         src = _make_curve_shape(10, [_make_line_segment(10, 90, 20, 90)])
         src.Curve.Nodes = _FakeCollection([n1, n2])
         ctx = SimpleNamespace(doc=doc, app=SimpleNamespace())
-        # First node False -> recoverable GEOMETRY fault
+        # First node False -> recoverable GEOMETRY fault, clean Dirty flag restored
         args = CURVE_MODELS["round_curve_corners"].model_validate({
             **DOC, "shape_id": 10, "mode": "fillet", "radius_mm": 2.0, "node_indices": [1],
         })
@@ -292,9 +315,28 @@ class CurveLogicAndMockComTests(unittest.TestCase):
             with self.assertRaises(Fault) as failed:
                 vectors.round_curve_corners(ctx, args)
         self.assertEqual(failed.exception.code, "GEOMETRY")
-        # Second node False after first succeeded -> MUTATION_UNCERTAIN
+        self.assertFalse(doc.Dirty)
+        # Corel v26 regression: oversized radius returns True with no geometry change -> GEOMETRY fault
         n1.Fillet.return_value = True
-        n2.Fillet.return_value = False
+        with patch.object(vectors, "shape", return_value=src):
+            with self.assertRaises(Fault) as noop_failed:
+                vectors.round_curve_corners(ctx, args)
+        self.assertEqual(noop_failed.exception.code, "GEOMETRY")
+        # Whole-curve oversized radius no-op -> GEOMETRY fault
+        src.Fillet = Mock()
+        whole_args = CURVE_MODELS["round_curve_corners"].model_validate({
+            **DOC, "shape_id": 10, "mode": "fillet", "radius_mm": 500.0,
+        })
+        with patch.object(vectors, "shape", return_value=src):
+            with self.assertRaises(Fault) as whole_failed:
+                vectors.round_curve_corners(ctx, whole_args)
+        self.assertEqual(whole_failed.exception.code, "GEOMETRY")
+        # Second node (index 1, processed after index 2 in descending order) False -> MUTATION_UNCERTAIN
+        def _mutate_curve(*_):
+            src.Curve.Length -= 1.5
+            return True
+        n2.Fillet.side_effect = _mutate_curve
+        n1.Fillet.return_value = False
         args2 = CURVE_MODELS["round_curve_corners"].model_validate({
             **DOC, "shape_id": 10, "mode": "fillet", "radius_mm": 2.0, "node_indices": [1, 2],
         })
@@ -302,6 +344,28 @@ class CurveLogicAndMockComTests(unittest.TestCase):
             with self.assertRaises(Fault) as failed2:
                 vectors.round_curve_corners(ctx, args2)
         self.assertEqual(failed2.exception.code, "MUTATION_UNCERTAIN")
+
+    def test_round_curve_corners_processes_node_indices_descending(self):
+        page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0)
+        doc = SimpleNamespace(Unit=MM, ActivePage=page)
+        order = []
+        src = _make_curve_shape(10, [_make_line_segment(10, 90, 20, 90)])
+
+        def _make_node(idx):
+            def _fillet(*_):
+                order.append(idx)
+                src.Curve.Length -= 1.0
+                return True
+            return SimpleNamespace(Fillet=Mock(side_effect=_fillet))
+
+        src.Curve.Nodes = _FakeCollection([_make_node(i) for i in range(1, 5)])
+        ctx = SimpleNamespace(doc=doc, app=SimpleNamespace())
+        args = CURVE_MODELS["round_curve_corners"].model_validate({
+            **DOC, "shape_id": 10, "mode": "fillet", "radius_mm": 2.0, "node_indices": [2, 4, 3],
+        })
+        with patch.object(vectors, "shape", return_value=src):
+            vectors.round_curve_corners(ctx, args)
+        self.assertEqual(order, [4, 3, 2])
 
     def test_create_boundary_copy_hardcodes_delete_source_false_and_checks_place_on_top(self):
         page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0, Shapes=_FakeCollection([]))
@@ -318,8 +382,25 @@ class CurveLogicAndMockComTests(unittest.TestCase):
             with self.assertRaises(Fault) as failed:
                 vectors.create_boundary_copy(ctx, args)
         self.assertEqual(failed.exception.code, "VERIFY")
-        src.CreateBoundary.assert_called_once_with(5.0, -3.0, True, False)
+        src.CreateBoundary.assert_called_once_with(0.0, 0.0, True, False)
         boundary.Delete.assert_called_once()
+
+    def test_create_boundary_copy_applies_offset_via_move_y_downward(self):
+        page = SimpleNamespace(LeftX=0.0, TopY=100.0, SizeWidth=100.0, SizeHeight=100.0, Shapes=_FakeCollection([]))
+        doc = SimpleNamespace(Unit=MM, ActivePage=page)
+        src = _make_curve_shape(10, [_make_line_segment(10, 90, 20, 90)], z_order=2)
+        boundary = _make_curve_shape(20, [_make_line_segment(10, 90, 20, 90)], z_order=1)
+        boundary.Move = Mock()
+        src.CreateBoundary = Mock(return_value=boundary)
+        ctx = SimpleNamespace(doc=doc, app=SimpleNamespace())
+        args = CURVE_MODELS["create_boundary_copy"].model_validate({
+            **DOC, "shape_id": 10, "offset_x_mm": 5.0, "offset_y_mm": 7.0, "place_on_top": True,
+        })
+        with patch.object(vectors, "shape", return_value=src), patch.object(vectors, "room"):
+            res = vectors.create_boundary_copy(ctx, args)
+        self.assertEqual(res["shape_id"], 20)
+        src.CreateBoundary.assert_called_once_with(0.0, 0.0, True, False)
+        boundary.Move.assert_called_once_with(5.0, -7.0)
 
 
 class FourTransportParityTests(unittest.IsolatedAsyncioTestCase):
