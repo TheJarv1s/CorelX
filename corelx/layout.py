@@ -501,8 +501,14 @@ def repeat_shapes(c, a):
     dir_x = 1 if a.step_x_mm >= 0.0 else 0  # cdrRight=1, cdrLeft=0
     mode_y = 0 if a.step_y_mm == 0.0 else mode_code
     dir_y = 3 if a.step_y_mm >= 0.0 else 2  # cdrDown=3, cdrUp=2
-    dist_x = _mm_to_doc(c.doc, abs(a.step_x_mm))
-    dist_y = _mm_to_doc(c.doc, abs(a.step_y_mm))
+    if a.mode == "offset":
+        # v26.2 offset mode uses signed native deltas (X right, Y up) and ignores DirectionX/Y.
+        dist_x = _mm_to_doc(c.doc, a.step_x_mm)
+        dist_y = _mm_to_doc(c.doc, -a.step_y_mm)
+    else:
+        # v26.2 spacing mode uses unsigned gaps with DirectionX/DirectionY.
+        dist_x = _mm_to_doc(c.doc, abs(a.step_x_mm))
+        dist_y = _mm_to_doc(c.doc, abs(a.step_y_mm))
     was_dirty = _is_dirty(c.doc)
     with _command_group(c.doc, "repeat shapes"):
         if len(sources) == 1:

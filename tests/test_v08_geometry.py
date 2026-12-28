@@ -136,7 +136,7 @@ class GeometrySchemaTests(unittest.TestCase):
         # Additional valid variants
         GEOMETRY_MODELS["create_polygon"].model_validate({
             **DOC, "center_x_mm": 40.0, "center_y_mm": 40.0, "radius_mm": 20.0,
-            "sides": 5, "inner_radius_mm": 8.0, "star": True, "sharpness": 50,
+            "sides": 7, "inner_radius_mm": 8.0, "star": True, "sharpness": 2,
             "fill": {"color": {"r": 10, "g": 20, "b": 30}},
         })
         GEOMETRY_MODELS["create_dimension"].model_validate({
@@ -181,6 +181,8 @@ class GeometrySchemaTests(unittest.TestCase):
             ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": 10.0, "sides": 5, "inner_radius_mm": 12.0}),
             ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": float("nan"), "sides": 5}),
             ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": 10.0, "sides": 5, "sharpness": 101}),
+            ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": 10.0, "sides": 4, "star": True}),
+            ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": 10.0, "sides": 5, "star": True, "sharpness": 2}),
             ("create_polygon", {**DOC, "center_x_mm": 20.0, "center_y_mm": 20.0, "radius_mm": 10.0, "sides": 5, "extra": 1}),
             # create_spiral
             ("create_spiral", {**DOC, "x_mm": 10.0, "y_mm": 10.0, "width_mm": 0.0, "height_mm": 20.0}),
@@ -373,7 +375,8 @@ class GeometryMockComTests(unittest.TestCase):
         })
         res = geometry.create_dimension(ctx, args)
         self.assertEqual((res["shape_id"], res["type"], res["dimension_type"], res["text"]), (41, 14, 0, "40.00 mm"))
-        self.assertEqual(len(layer.CreateLinearDimension.call_args.args), 14)
+        self.assertEqual(len(layer.CreateLinearDimension.call_args.args), 22)
+        self.assertEqual(layer.CreateLinearDimension.call_args.args[14:], ("W=", "!", -1.0, None, None, "", 0.0, None))
         self.assertEqual((dim_shape.Dimension.Prefix, dim_shape.Dimension.Suffix), ("W=", "!"))
 
         # Angular dimension
@@ -391,7 +394,8 @@ class GeometryMockComTests(unittest.TestCase):
         })
         res_ang = geometry.create_dimension(ctx, ang_args)
         self.assertEqual((res_ang["shape_id"], res_ang["type"], res_ang["dimension_type"]), (42, 14, 1))
-        self.assertEqual(len(layer.CreateAngularDimension.call_args.args), 10)
+        self.assertEqual(len(layer.CreateAngularDimension.call_args.args), 18)
+        self.assertEqual(layer.CreateAngularDimension.call_args.args[10:], ("", "", -1.0, None, None, "", 0.0, None))
 
     def test_create_connector_right_angle_radius_and_locked_shape_rejection(self):
         src = _make_shape(1, kind=1, left=10.0, top=90.0, w=20.0, h=20.0)
@@ -428,16 +432,25 @@ class GeometryMockComTests(unittest.TestCase):
         src.StepAndRepeat = Mock(return_value=_FakeCollection([c1, c2]))
         ctx, doc, page, _ = self._make_doc(shapes=[src])
 
-        # Positive step_y_mm -> cdrDown (3), negative step_x_mm -> cdrLeft (0)
+        # Offset mode: v26.2 uses signed native deltas (X right, Y up), so +step_y_mm passes -step_y_mm
         args_down = GEOMETRY_MODELS["repeat_shapes"].model_validate({
             **DOC, "shape_id": 1, "copies": 2, "step_x_mm": 15.0, "step_y_mm": 5.0,
             "mode": "offset", "keep_within_page": True,
         })
         res = layout.repeat_shapes(ctx, args_down)
         self.assertEqual(res["shape_ids"], [2, 3])
-        src.StepAndRepeat.assert_called_once_with(2, 15.0, 5.0, 1, 1, 1, 3)
+        src.StepAndRepeat.assert_called_once_with(2, 15.0, -5.0, 1, 1, 1, 3)
 
-        # Negative step_y_mm -> cdrUp (2), mode="spacing" (2)
+        # Offset mode negative X/Y (LEFT & UP): native deltas (-10.0, +5.0)
+        src.StepAndRepeat.reset_mock()
+        args_off_up = GEOMETRY_MODELS["repeat_shapes"].model_validate({
+            **DOC, "shape_id": 1, "copies": 2, "step_x_mm": -10.0, "step_y_mm": -5.0,
+            "mode": "offset", "keep_within_page": False,
+        })
+        layout.repeat_shapes(ctx, args_off_up)
+        src.StepAndRepeat.assert_called_once_with(2, -10.0, 5.0, 1, 0, 1, 2)
+
+        # Spacing mode: unsigned gaps with DirectionX/DirectionY (negative step_y_mm -> cdrUp = 2)
         src.StepAndRepeat.reset_mock()
         args_up = GEOMETRY_MODELS["repeat_shapes"].model_validate({
             **DOC, "shape_id": 1, "copies": 2, "step_x_mm": 0.0, "step_y_mm": -5.0,

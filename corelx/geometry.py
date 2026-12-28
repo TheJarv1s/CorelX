@@ -181,9 +181,11 @@ def create_dimension(c, a):
             else:
                 tx_mm, ty_mm = _angular_default_text_mm(p, a.center, a.point1, a.point2)
                 tx, ty = to_page_xy(c.doc, p, tx_mm, ty_mm)
-            # Stop at LeadingZero to avoid COM type issues on optional BSTR / interface pointers.
+            # Pass all 18 parameters explicitly: v26.2 rejects omitted Prefix/Suffix/TextFont (TYPE_E_TYPEMISMATCH)
+            # and non-null default 0 for Arrows/OutlineColor/TextColor interface pointers.
             s = c.doc.ActiveLayer.CreateAngularDimension(
-                spc, sp1, sp2, tx, ty, a.precision, a.show_units, 0, a.boxed_text, a.leading_zero
+                spc, sp1, sp2, tx, ty, a.precision, a.show_units, 0, a.boxed_text, a.leading_zero,
+                a.prefix or "", a.suffix or "", -1.0, None, None, "", 0.0, None,
             )
         else:
             text_centered = a.text_position is None
@@ -191,11 +193,12 @@ def create_dimension(c, a):
                 tx, ty = to_page_xy(c.doc, p, a.text_position.x_mm, a.text_position.y_mm)
             else:
                 tx, ty = (p1x + p2x) / 2.0, (p1y + p2y) / 2.0
-            # Units=15 is cdrDimensionUnitMM; stop at LeadingZero to avoid optional BSTR / interface pointer issues.
+            # Units=15 is cdrDimensionUnitMM; pass all 22 parameters explicitly for v26.2 COM marshaling.
             s = c.doc.ActiveLayer.CreateLinearDimension(
                 _LINEAR_DIM_TYPES[a.mode], sp1, sp2, text_centered, tx, ty,
                 0, a.precision, a.show_units, 15, _DIM_PLACEMENTS[a.placement],
                 a.horizontal_text, a.boxed_text, a.leading_zero,
+                a.prefix or "", a.suffix or "", -1.0, None, None, "", 0.0, None,
             )
         if s is None or s.Type != 14:
             if s is not None:

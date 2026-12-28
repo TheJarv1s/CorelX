@@ -821,6 +821,12 @@ class CreatePolygon(Target, InlineStyle):
     def valid_polygon(self):
         if self.inner_radius_mm is not None and not (0.0 < self.inner_radius_mm < self.radius_mm):
             raise ValueError("inner_radius_mm must satisfy 0 < inner_radius_mm < radius_mm.")
+        if self.star:
+            if self.sides < 5:
+                raise ValueError("star=True requires sides >= 5.")
+            max_sharpness = (self.sides - 3) // 2
+            if self.sharpness > max_sharpness:
+                raise ValueError(f"sharpness must be <= {max_sharpness} for a {self.sides}-sided star.")
         return self
 
 
