@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0] - 2026-12-29
+
+- Add 8 geometry, dimensioning, connector, and layout operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 106 operations (18 read / 88 write): `create_polygon`, `create_spiral`, `create_grid_boxes`, `create_dimension`, `create_connector`, `repeat_shapes`, `set_rotation_center`, and `create_angled_guide`.
+- Document a verified CorelDRAW v26.2 COM limitation for `create_dimension`: formatting parameters (`prefix`, `suffix`, `precision`, `show_units`, `boxed_text`) are ignored by CorelDRAW v26.2 COM, which uses the document default dimension settings.
+- Improve the `COM_UNAVAILABLE` error hint in `corelx-axi` to explicitly suggest `--activate` (e.g. `corelx-axi health --activate`) while preserving attach-only default behavior.
+- Add offline contract tests, a runnable `examples/layout_tools.json` batch example, and live CorelDRAW 26.2.0.170 verification.
+
 ## [0.7.0] - 2026-12-28
 
 - Add 8 curve and laser-cutting operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 98 operations (18 read / 80 write): `reverse_curve`, `join_subpaths`, `reduce_nodes_copy`, `remove_overlaps_copy`, `insert_curve_node`, `set_bezier_handles`, `round_curve_corners`, and `create_boundary_copy`.

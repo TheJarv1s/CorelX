@@ -26,7 +26,8 @@ HANDLERS = {fn.__name__: fn for fn in (
 HANDLERS.update(diagnostics.HANDLERS)
 HANDLERS.update(cdr_edits.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
-DESCRIPTIONS.update(impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
+DESCRIPTIONS.update(create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
+                    impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
                     list_assets="List approved session asset IDs and kinds, including saved CDR templates.",
                     list_fonts="Search installed Corel fonts by substring and paginate the matches.",
                     open_template_copy="Clone a CDR returned by save_as, or a saved local CDR approved by the operator via --cdr-file or manifest ID.")

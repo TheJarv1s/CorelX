@@ -2,9 +2,22 @@
 
 Агенту нужны объекты, которые можно найти, изменить и снова измерить. CorelX работает с собственными многостраничными документами и отдельными копиями разрешённых шаблонов. Координаты отсчитываются от левого верхнего угла страницы в миллиметрах, кегль задаётся в пунктах, поворот в градусах. `shape_id` имеет смысл внутри конкретного документа. Агент получает идентификатор при создании объекта и передаёт его вместе с `doc_id` и текущей `revision`. Каждая успешная запись возвращает новую ревизию.
 
-## Что открыто сейчас (0.7.0: 98 операций)
+## Что открыто сейчас (0.8.0: 106 операций)
 
 [Диагностика, редактирование готовых CDR, вылеты, PowerClip и детальный preflight](docs/roadmap-19.md).
+
+### Геометрия, размеры, соединители и раскладка (0.8.0)
+
+| Инструмент | Параметры и результат | API v26 |
+|---|---|---|
+| `create_polygon` | Создаёт полигон или звезду (`star`, `sharpness`) с центром `(center_x_mm, center_y_mm)`, радиусом `radius_mm`, числом сторон `sides` (3–500), углом `angle_deg`, опциональным `inner_radius_mm` и стилем заливки/обводки. Проверяет, что фигура в границах страницы. | `Layer.CreatePolygon2` |
+| `create_spiral` | Создаёт симметричную (`symmetric`) или логарифмическую (`logarithmic`, с `growth_rate` 1–100) спираль в прямоугольнике `x_mm`/`y_mm`/`width_mm`/`height_mm` с числом витков `revolutions` (1–100) и опциональным стилем. | `Layer.CreateSpiral` |
+| `create_grid_boxes` | Создаёт сгруппированную сетку ячеек `columns × rows` в прямоугольнике `x_mm`/`y_mm`/`width_mm`/`height_mm` с проверкой бюджета фигур страницы и опциональным стилем. Возвращает ID группы и `cell_count`. | `Layer.CreateGridBoxes` |
+| `create_dimension` | Создаёт редактируемый линейный (`horizontal`, `vertical`, `slanted`) или угловой (`angular`, с вершиной `center`) размер (тип 14) по точкам `point1`/`point2` и опциональной позиции подписи `text_position`. **Ограничение v26.2 COM:** параметры форматирования (`prefix`, `suffix`, `precision`, `show_units`, `boxed_text`) игнорируются CorelDRAW v26.2 COM и берутся из настроек документа по умолчанию. | `Layer.CreateLinearDimension` · `Layer.CreateAngularDimension` · `Document.CreateFreeSnapPoint` |
+| `create_connector` | Создаёт соединитель (тип 19) стиля `straight`, `right_angle` (с опциональным `corner_radius_mm`), `bspline` или `bezier` между точками привязки фигур (`shape_id` + `anchor`) и/или свободными точками `point_mm`. | `Layer.CreateConnectorEx` · `Layer.CreateRightAngleConnector` · `SnapPoints.BBox` |
+| `repeat_shapes` | Выполняет пошаговое размножение (`copies` 1–500) одной (`shape_id`) или нескольких (`shape_ids`) фигур с шагом `step_x_mm`/`step_y_mm` в режиме `offset` или `spacing` и опцией контроля границ страницы `keep_within_page`. Возвращает `shape_ids` и список созданных объектов. | `Shape.StepAndRepeat` · `ShapeRange.StepAndRepeat` |
+| `set_rotation_center` | Устанавливает центр вращения фигуры `(center_x_mm, center_y_mm)` в мм от верхнего левого угла страницы и опционально поворачивает её вокруг этой точки на `angle_deg` против часовой стрелки. | `Shape.SetRotationCenter` · `Shape.RotateEx` |
+| `create_angled_guide` | Создаёт непечатную локальную направляющую на активной странице через точку `(x_mm, y_mm)` под углом `angle_deg` против часовой стрелки (на время вызова активирует локальный слой направляющих и восстанавливает активный слой). | `Layer.CreateGuideAngle` |
 
 ### Контуры, узлы Безье и подготовка к резке (0.7.0)
 
