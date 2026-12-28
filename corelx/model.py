@@ -1,3 +1,4 @@
+from math import isclose
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
@@ -806,6 +807,160 @@ class CreateBoundaryCopy(Target):
         return self
 
 
+class CreatePolygon(Target, InlineStyle):
+    center_x_mm: Offset
+    center_y_mm: Offset
+    radius_mm: float = Field(gt=0.0, le=2000.0)
+    sides: int = Field(ge=3, le=500)
+    angle_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    inner_radius_mm: float | None = Field(default=None, gt=0.0, le=2000.0)
+    star: bool = False
+    sharpness: int = Field(default=0, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def valid_polygon(self):
+        if self.inner_radius_mm is not None and not (0.0 < self.inner_radius_mm < self.radius_mm):
+            raise ValueError("inner_radius_mm must satisfy 0 < inner_radius_mm < radius_mm.")
+        return self
+
+
+class CreateSpiral(Target, InlineStyle):
+    x_mm: Offset
+    y_mm: Offset
+    width_mm: float = Field(gt=0.0, le=2000.0)
+    height_mm: float = Field(gt=0.0, le=2000.0)
+    revolutions: int = Field(default=4, ge=1, le=100)
+    spiral_type: Literal["symmetric", "logarithmic"] = "symmetric"
+    growth_rate: int = Field(default=50, ge=1, le=100)
+
+
+class CreateGridBoxes(Target, InlineStyle):
+    x_mm: Offset
+    y_mm: Offset
+    width_mm: float = Field(gt=0.0, le=2000.0)
+    height_mm: float = Field(gt=0.0, le=2000.0)
+    columns: int = Field(ge=1, le=200)
+    rows: int = Field(ge=1, le=200)
+
+    @model_validator(mode="after")
+    def within_shape_budget(self):
+        if 1 + self.columns * self.rows > PAGE_SHAPES:
+            raise ValueError("Grid cell count exceeds page shape budget.")
+        return self
+
+
+class CreateDimension(Target):
+    mode: Literal["horizontal", "vertical", "slanted", "angular"]
+    point1: Point
+    point2: Point
+    center: Point | None = None
+    text_position: Point | None = None
+    precision: int = Field(default=2, ge=0, le=6)
+    show_units: bool = True
+    placement: Literal["above", "within", "below"] = "within"
+    horizontal_text: bool = False
+    boxed_text: bool = False
+    leading_zero: bool = True
+    prefix: str | None = Field(default=None, max_length=32, pattern=r"^[^\x00-\x1f\x7f]*$")
+    suffix: str | None = Field(default=None, max_length=32, pattern=r"^[^\x00-\x1f\x7f]*$")
+
+    @model_validator(mode="after")
+    def valid_points(self):
+        if isclose(self.point1.x_mm, self.point2.x_mm, abs_tol=1e-6) and isclose(self.point1.y_mm, self.point2.y_mm, abs_tol=1e-6):
+            raise ValueError("point1 and point2 must be distinct.")
+        if self.mode == "horizontal" and isclose(self.point1.x_mm, self.point2.x_mm, abs_tol=1e-6):
+            raise ValueError("Horizontal dimension requires distinct X coordinates.")
+        if self.mode == "vertical" and isclose(self.point1.y_mm, self.point2.y_mm, abs_tol=1e-6):
+            raise ValueError("Vertical dimension requires distinct Y coordinates.")
+        if self.mode == "angular":
+            if self.center is None:
+                raise ValueError("Angular dimension requires center.")
+            for pt in (self.point1, self.point2):
+                if isclose(self.center.x_mm, pt.x_mm, abs_tol=1e-6) and isclose(self.center.y_mm, pt.y_mm, abs_tol=1e-6):
+                    raise ValueError("Angular dimension center must be distinct from point1 and point2.")
+            dx1, dy1 = self.point1.x_mm - self.center.x_mm, self.point1.y_mm - self.center.y_mm
+            dx2, dy2 = self.point2.x_mm - self.center.x_mm, self.point2.y_mm - self.center.y_mm
+            if isclose(dx1 * dy2 - dy1 * dx2, 0.0, abs_tol=1e-6) and (dx1 * dx2 + dy1 * dy2) > 0:
+                raise ValueError("Angular dimension rays must not coincide.")
+        elif self.center is not None:
+            raise ValueError("center is only valid for angular mode.")
+        return self
+
+
+ConnectorAnchor = Literal[
+    "top_left", "top_middle", "top_right",
+    "middle_left", "center", "middle_right",
+    "bottom_left", "bottom_middle", "bottom_right",
+]
+
+
+class ConnectorEndpoint(Args):
+    shape_id: ObjectID | None = None
+    anchor: ConnectorAnchor | None = None
+    point_mm: Point | None = None
+
+    @model_validator(mode="after")
+    def one_target(self):
+        if (self.shape_id is None) == (self.point_mm is None):
+            raise ValueError("Supply either shape_id or point_mm.")
+        if self.point_mm is not None and self.anchor is not None:
+            raise ValueError("anchor is only valid with shape_id.")
+        return self
+
+
+class CreateConnector(Target):
+    start: ConnectorEndpoint
+    end: ConnectorEndpoint
+    style: Literal["straight", "right_angle", "bspline", "bezier"] = "straight"
+    corner_radius_mm: float = Field(default=0.0, ge=0.0, le=500.0)
+
+    @model_validator(mode="after")
+    def valid_connector(self):
+        if self.corner_radius_mm > 0.0 and self.style != "right_angle":
+            raise ValueError("corner_radius_mm > 0 is only valid for right_angle style.")
+        if (self.start.point_mm is not None and self.end.point_mm is not None
+                and isclose(self.start.point_mm.x_mm, self.end.point_mm.x_mm, abs_tol=1e-6)
+                and isclose(self.start.point_mm.y_mm, self.end.point_mm.y_mm, abs_tol=1e-6)):
+            raise ValueError("Connector start and end points must be distinct.")
+        if (self.start.shape_id is not None and self.end.shape_id is not None
+                and self.start.shape_id == self.end.shape_id
+                and (self.start.anchor or "center") == (self.end.anchor or "center")):
+            raise ValueError("Connector start and end anchors must be distinct.")
+        return self
+
+
+class RepeatShapes(Target):
+    shape_id: ObjectID | None = None
+    shape_ids: list[ObjectID] | None = Field(default=None, min_length=1, max_length=128)
+    copies: int = Field(ge=1, le=500)
+    step_x_mm: Shift = 0.0
+    step_y_mm: Shift = 0.0
+    mode: Literal["offset", "spacing"] = "offset"
+    keep_within_page: bool = False
+
+    @model_validator(mode="after")
+    def valid_repeat(self):
+        if (self.shape_id is None) == (self.shape_ids is None):
+            raise ValueError("Supply either shape_id or shape_ids.")
+        if self.shape_ids is not None and len(set(self.shape_ids)) != len(self.shape_ids):
+            raise ValueError("Shape IDs must be distinct.")
+        if self.step_x_mm == 0.0 and self.step_y_mm == 0.0:
+            raise ValueError("Supply a non-zero step_x_mm or step_y_mm.")
+        return self
+
+
+class SetRotationCenter(ObjectTarget):
+    center_x_mm: Offset
+    center_y_mm: Offset
+    angle_deg: float | None = Field(default=None, ge=-360.0, le=360.0)
+
+
+class CreateAngledGuide(Target):
+    x_mm: Offset
+    y_mm: Offset
+    angle_deg: float = Field(ge=-360.0, le=360.0)
+
+
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
     "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": StyledRect,
@@ -854,8 +1009,15 @@ CURVE_MODELS = {
     "insert_curve_node": InsertCurveNode, "set_bezier_handles": SetBezierHandles,
     "round_curve_corners": RoundCurveCorners, "create_boundary_copy": CreateBoundaryCopy,
 }
+GEOMETRY_MODELS = {
+    "create_polygon": CreatePolygon, "create_spiral": CreateSpiral,
+    "create_grid_boxes": CreateGridBoxes, "create_dimension": CreateDimension,
+    "create_connector": CreateConnector, "repeat_shapes": RepeatShapes,
+    "set_rotation_center": SetRotationCenter, "create_angled_guide": CreateAngledGuide,
+}
 ADVANCED.update(CDR_EDIT_MODELS)
 ADVANCED.update(CURVE_MODELS)
+ADVANCED.update(GEOMETRY_MODELS)
 ADVANCED.update(DIAGNOSTIC_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}

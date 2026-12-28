@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .config import parser, worker
 from .catalog import DESCRIPTIONS
-from .model import BATCH_BYTES, CURVE_MODELS, Fault, MODELS, READ, validate
+from .model import BATCH_BYTES, CURVE_MODELS, Fault, GEOMETRY_MODELS, MODELS, READ, validate
 from .editing import EDITS
 
 
@@ -42,7 +42,7 @@ def batch_input(value, write):
             params = {**params, "doc_id": "0"*32, "revision": 0}
         validate(op, params, write)
         has_template = op == "save_as"
-        has_shape = op in EDITS or op in CURVE_MODELS or op in {"create_rectangle", "create_text", "inspect_owned_shape",
+        has_shape = op in EDITS or op in CURVE_MODELS or op in (set(GEOMETRY_MODELS) - {"repeat_shapes"}) or op in {"create_rectangle", "create_text", "inspect_owned_shape",
             "move_to_layer", "group_shapes", "name_shape", "import_asset", "powerclip", "create_paragraph",
             "format_text", "move_node", "boolean_shapes", "offset_contour", "gradient_fill",
             "set_transparency", "set_pen_style", "rasterize_copy", "bitmap_effect_copy", "fit_text_to_frame"}

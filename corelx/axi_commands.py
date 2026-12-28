@@ -132,7 +132,9 @@ def fail(code, message, hint):
 
 
 def hint_for(code, command, op=None):
-    if code in {"COM_UNAVAILABLE", "VERSION", "OWNER_BUSY", "PLATFORM"}:
+    if code == "COM_UNAVAILABLE":
+        return "Open supported CorelDRAW 2025 in the current Windows session, or pass --activate (e.g. corelx-axi health --activate)."
+    if code in {"VERSION", "OWNER_BUSY", "PLATFORM"}:
         return "Open supported CorelDRAW 2025 in the current Windows session, then run corelx-axi health."
     if code in {"OUTCOME_UNKNOWN","TIMEOUT","MUTATION_UNCERTAIN","STALE","KEY_CONFLICT"}:
         return "Check actual workspace outputs and open documents with corelx-axi documents; do not blindly retry."

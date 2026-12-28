@@ -28,7 +28,7 @@ class AxiContract(unittest.TestCase):
     def test_catalog_page_fields_and_count(self):
         p, d = document("operations", "--limit", "3")
         self.assertEqual(p.returncode, 0)
-        self.assertEqual(d["total"], 98)
+        self.assertEqual(d["total"], 106)
         self.assertEqual(d["count"], 3)
         self.assertEqual(set(d["items"][0]), {"name", "access", "description"})
         self.assertIn("help", d)
@@ -175,7 +175,7 @@ class AdditionalAxiContract(unittest.TestCase):
             self.assertEqual(p.returncode,0,p.stderr)
             h=json.loads(p.stdout)["hookSpecificOutput"]
             self.assertEqual(h["hookEventName"],"SessionStart")
-            self.assertIn("operations: 98",h["additionalContext"])
+            self.assertIn("operations: 106",h["additionalContext"])
             self.assertFalse((Path(tmp)/".corelx-axi").exists())
             p,d=document("setup","--target","opencode","--confirm",cwd=tmp)
             self.assertEqual(p.returncode,0)

@@ -5,10 +5,11 @@ import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
 from .draw import check_size, items, same
-from .editing import color_values, native_color
+from .editing import color_values, inside, native_color
 from .layout import row, shape, shape_range
-from .model import Fault
+from .model import Fault, PAGE_SHAPES
 from .tree import walk
+from .vectors import _command_group, _delete_quietly, _is_dirty, _restore_dirty, from_page_xy, to_page_xy
 
 
 def format_word(c, a):
@@ -73,6 +74,47 @@ def create_guide(c, a):
     check_size(offsets, [a.position_mm] * 2)
     return {"shape_id": s.StaticID, "page": p.Index, "orientation": a.orientation,
             "position_mm": offsets[0], "printable": bool(layer.Printable)}
+
+
+def create_angled_guide(c, a):
+    """Create a nonprinting page-local angled guide through (x_mm, y_mm) at angle_deg CCW."""
+    p = c.doc.ActivePage
+    inside(p, a.x_mm, a.y_mm)
+    layer = p.GuidesLayer
+    if layer.Master or layer.Printable or not layer.Editable:
+        raise Fault("CONTEXT", "Expected an editable nonprinting page guide layer.")
+    if sum(1 for _ in walk(p.Shapes)) >= PAGE_SHAPES:
+        raise Fault("LIMIT", "Test shape limit reached.")
+    gx, gy = to_page_xy(c.doc, p, a.x_mm, a.y_mm)
+    active = c.doc.ActiveLayer
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "create angled guide"):
+        try:
+            # Corel 26.2 routes CreateGuideAngle to the master unless the local guides layer is active.
+            layer.Activate()
+            s = layer.CreateGuideAngle(gx, gy, float(a.angle_deg))
+        finally:
+            if same(c.app.ActiveDocument, c.doc):
+                active.Activate()
+        if (s is None or s.Type != 9 or s.Layer.Master or s.Layer.Printable
+                or not any(v.StaticID == s.StaticID for v in items(layer.Shapes))):
+            if s is not None:
+                _delete_quietly(s, c.doc, was_dirty)
+            else:
+                _restore_dirty(c.doc, was_dirty)
+            raise Fault("VERIFY", "Corel did not create a page-local angled guide.")
+    g = s.Guide
+    p1 = list(from_page_xy(c.doc, p, g.Point1X, g.Point1Y))
+    p2 = list(from_page_xy(c.doc, p, g.Point2X, g.Point2Y))
+    return {
+        "shape_id": s.StaticID,
+        "page": p.Index,
+        "guide_type": g.Type,
+        "angle_deg": float(g.Angle),
+        "point1_mm": p1,
+        "point2_mm": p2,
+        "printable": bool(layer.Printable),
+    }
 
 
 SVG = "{http://www.w3.org/2000/svg}"
