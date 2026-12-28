@@ -1,4 +1,4 @@
-from . import cdr_edits, diagnostics, layout, publication, graphics, vectors, effects, editorial, shaping, sheet
+from . import cdr_edits, diagnostics, geometry, layout, publication, graphics, vectors, effects, editorial, shaping, sheet
 
 
 HANDLERS = {fn.__name__: fn for fn in (
@@ -10,8 +10,11 @@ HANDLERS = {fn.__name__: fn for fn in (
     vectors.reverse_curve, vectors.join_subpaths, vectors.reduce_nodes_copy,
     vectors.remove_overlaps_copy, vectors.insert_curve_node, vectors.set_bezier_handles,
     vectors.round_curve_corners, vectors.create_boundary_copy,
-    graphics.create_guide, graphics.format_word, graphics.export_svg,
+    graphics.create_guide, graphics.create_angled_guide, graphics.format_word, graphics.export_svg,
+    geometry.create_polygon, geometry.create_spiral, geometry.create_grid_boxes,
+    geometry.create_dimension, geometry.create_connector,
     layout.mirror_shape, layout.set_rectangle_corners, layout.convert_to_curves_copy,
+    layout.repeat_shapes, layout.set_rotation_center,
     sheet.sort_named_groups, layout.document_tree, layout.create_layer, layout.move_to_layer, layout.group_shapes,
     layout.ungroup_shapes, layout.arrange_shapes, layout.name_shape, layout.import_asset,
     layout.powerclip, layout.add_page, layout.activate_page, layout.create_paragraph,
@@ -23,7 +26,8 @@ HANDLERS = {fn.__name__: fn for fn in (
 HANDLERS.update(diagnostics.HANDLERS)
 HANDLERS.update(cdr_edits.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
-DESCRIPTIONS.update(impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
+DESCRIPTIONS.update(create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
+                    impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
                     list_assets="List approved session asset IDs and kinds, including saved CDR templates.",
                     list_fonts="Search installed Corel fonts by substring and paginate the matches.",
                     open_template_copy="Clone a CDR returned by save_as, or a saved local CDR approved by the operator via --cdr-file or manifest ID.")

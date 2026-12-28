@@ -1,11 +1,12 @@
 """Layout and artwork commands for explicitly owned scratch pages."""
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image, ImageOps
 
-from .draw import bounds, items, check_size, preview_size, same, find_top_level
+from .draw import MM, bounds, items, check_size, preview_size, same, find_top_level
 from .editing import blend_info, inside, native_color, place, color_values
-from .model import Fault
+from .model import Fault, PAGE_SHAPES
 from .tree import walk
 
 
@@ -421,3 +422,149 @@ def bitmap_effect_copy(c, a):
                 if selection:
                     shape_range(c, selection).CreateSelection()
     return {**row(page, result), "effect": a.effect, "dpi": dpi}
+
+
+def _mm_to_doc(doc, mm):
+    if doc.Unit == MM:
+        return float(mm)
+    return float(doc.Application.ConvertUnits(mm, MM, doc.Unit))
+
+
+def _doc_to_mm(doc, value):
+    if doc.Unit == MM:
+        return float(value)
+    return float(doc.Application.ConvertUnits(value, doc.Unit, MM))
+
+
+def _is_dirty(doc):
+    try:
+        return bool(doc.Dirty)
+    except Exception:
+        return False
+
+
+def _restore_dirty(doc, was_dirty):
+    try:
+        doc.Dirty = was_dirty
+    except Exception:
+        pass
+
+
+@contextmanager
+def _command_group(doc, label):
+    begin = getattr(doc, "BeginCommandGroup", None)
+    end = getattr(doc, "EndCommandGroup", None)
+    if begin is not None and end is not None:
+        begin("CorelX " + label)
+        try:
+            yield
+        finally:
+            try:
+                end()
+            except Exception:
+                pass
+    else:
+        yield
+
+
+def repeat_shapes(c, a):
+    """Step-and-repeat one shape or distinct shapes with signed mm offsets/spacing and optional page-bounds enforcement."""
+    p = c.doc.ActivePage
+    ids = [a.shape_id] if a.shape_id is not None else list(a.shape_ids)
+    sources = [shape(c.doc, sid) for sid in ids]
+    per_copy = sum(1 + (sum(1 for _ in walk(s.Shapes)) if s.Type == 7 else 0) for s in sources)
+    existing = sum(1 for _ in walk(p.Shapes))
+    if existing + per_copy * a.copies > PAGE_SHAPES:
+        raise Fault("LIMIT", "Test page shape budget exceeded.")
+    if a.keep_within_page:
+        boxes = [bounds(p, s) for s in sources]
+        min_x = min(b[0] for b in boxes)
+        min_y = min(b[1] for b in boxes)
+        max_x = max(b[0] + b[2] for b in boxes)
+        max_y = max(b[1] + b[3] for b in boxes)
+        w0, h0 = max_x - min_x, max_y - min_y
+        if a.step_x_mm == 0.0:
+            dx = 0.0
+        elif a.mode == "offset":
+            dx = a.step_x_mm
+        else:
+            dx = (w0 + abs(a.step_x_mm)) * (1.0 if a.step_x_mm > 0.0 else -1.0)
+        if a.step_y_mm == 0.0:
+            dy = 0.0
+        elif a.mode == "offset":
+            dy = a.step_y_mm
+        else:
+            dy = (h0 + abs(a.step_y_mm)) * (1.0 if a.step_y_mm > 0.0 else -1.0)
+        inside(p, min_x + dx * a.copies, min_y + dy * a.copies, w0, h0)
+    mode_code = 1 if a.mode == "offset" else 2
+    mode_x = 0 if a.step_x_mm == 0.0 else mode_code
+    dir_x = 1 if a.step_x_mm >= 0.0 else 0  # cdrRight=1, cdrLeft=0
+    mode_y = 0 if a.step_y_mm == 0.0 else mode_code
+    dir_y = 3 if a.step_y_mm >= 0.0 else 2  # cdrDown=3, cdrUp=2
+    if a.mode == "offset":
+        # v26.2 offset mode uses signed native deltas (X right, Y up) and ignores DirectionX/Y.
+        dist_x = _mm_to_doc(c.doc, a.step_x_mm)
+        dist_y = _mm_to_doc(c.doc, -a.step_y_mm)
+    else:
+        # v26.2 spacing mode uses unsigned gaps with DirectionX/DirectionY.
+        dist_x = _mm_to_doc(c.doc, abs(a.step_x_mm))
+        dist_y = _mm_to_doc(c.doc, abs(a.step_y_mm))
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "repeat shapes"):
+        if len(sources) == 1:
+            created_range = sources[0].StepAndRepeat(a.copies, dist_x, dist_y, mode_x, dir_x, mode_y, dir_y)
+        else:
+            created_range = shape_range(c, sources).StepAndRepeat(
+                a.copies, dist_x, dist_y, mode_x, dir_x, mode_y, dir_y
+            )
+        created = items(created_range) if created_range is not None else []
+        try:
+            if len(created) != len(sources) * a.copies:
+                raise Fault("VERIFY", "Corel did not create the expected number of repeated copies.")
+            if a.keep_within_page:
+                for item in created:
+                    inside(p, *bounds(p, item))
+        except Exception:
+            for item in created:
+                try:
+                    item.Delete()
+                except Exception:
+                    pass
+            _restore_dirty(c.doc, was_dirty)
+            raise
+    return {
+        "source_ids": ids,
+        "copies": a.copies,
+        "mode": a.mode,
+        "step_x_mm": a.step_x_mm,
+        "step_y_mm": a.step_y_mm,
+        "keep_within_page": a.keep_within_page,
+        "shape_ids": [item.StaticID for item in created],
+        "created": [row(p, item) for item in created],
+    }
+
+
+def set_rotation_center(c, a):
+    """Set a shape's rotation center in mm from page top left and optionally rotate around it via RotateEx."""
+    p = c.doc.ActivePage
+    s = shape(c.doc, a.shape_id)
+    inside(p, a.center_x_mm, a.center_y_mm)
+    cx = p.LeftX + _mm_to_doc(c.doc, a.center_x_mm)
+    cy = p.TopY - _mm_to_doc(c.doc, a.center_y_mm)
+    was_dirty = _is_dirty(c.doc)
+    with _command_group(c.doc, "set rotation center"):
+        try:
+            s.SetRotationCenter(cx, cy)
+            if a.angle_deg is not None:
+                s.RotateEx(float(a.angle_deg), cx, cy)
+        except Exception:
+            _restore_dirty(c.doc, was_dirty)
+            raise
+    rcx = _doc_to_mm(c.doc, s.RotationCenterX - p.LeftX)
+    rcy = _doc_to_mm(c.doc, p.TopY - s.RotationCenterY)
+    check_size([rcx, rcy], [a.center_x_mm, a.center_y_mm], tolerance=0.05)
+    return {
+        **row(p, s),
+        "rotation_center_mm": [rcx, rcy],
+        "rotation_angle_deg": float(s.RotationAngle),
+    }

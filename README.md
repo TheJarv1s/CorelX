@@ -9,9 +9,16 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.7.0 exposes 98 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.8.0 exposes 106 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 0.8.0
+
+- Eight geometry, dimensioning, connector, and layout operations, bringing the catalog to **106 operations (18 read / 88 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `create_polygon`, `create_spiral`, `create_grid_boxes`, `create_dimension`, `create_connector`, `repeat_shapes`, `set_rotation_center`, and `create_angled_guide`.
+- Known CorelDRAW v26.2 COM limitation on `create_dimension`: formatting parameters (`prefix`, `suffix`, `precision`, `show_units`, `boxed_text`) are ignored by v26.2 COM and fall back to document defaults.
+- Clearer `COM_UNAVAILABLE` hint in `corelx-axi` suggesting `--activate` (for example `corelx-axi health --activate`) while keeping attach-only as the default.
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [layout tools example](examples/layout_tools.json).
 
 ## What's new in 0.7.0
 

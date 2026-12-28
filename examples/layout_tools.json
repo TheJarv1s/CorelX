@@ -1,0 +1,9 @@
+[
+  {"operation":"create_document","args":{"width_mm":140,"height_mm":90}},
+  {"operation":"create_polygon","args":{"doc_id":"@last","center_x_mm":25,"center_y_mm":30,"radius_mm":10,"sides":6,"star":false}},
+  {"operation":"set_rotation_center","args":{"doc_id":"@last","shape_id":"@last","center_x_mm":25,"center_y_mm":30,"angle_deg":15}},
+  {"operation":"repeat_shapes","args":{"doc_id":"@last","shape_id":"@last","copies":2,"step_x_mm":24,"step_y_mm":0,"mode":"offset","keep_within_page":true}},
+  {"operation":"create_grid_boxes","args":{"doc_id":"@last","x_mm":92,"y_mm":18,"width_mm":36,"height_mm":24,"columns":3,"rows":2}},
+  {"operation":"create_connector","args":{"doc_id":"@last","start":{"point_mm":{"x_mm":83,"y_mm":30}},"end":{"point_mm":{"x_mm":92,"y_mm":36}},"style":"right_angle","corner_radius_mm":2}},
+  {"operation":"create_dimension","args":{"doc_id":"@last","mode":"horizontal","point1":{"x_mm":92,"y_mm":12},"point2":{"x_mm":128,"y_mm":12}}}
+]

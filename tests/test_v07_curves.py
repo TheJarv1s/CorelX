@@ -406,8 +406,8 @@ class CurveLogicAndMockComTests(unittest.TestCase):
 class FourTransportParityTests(unittest.IsolatedAsyncioTestCase):
     async def test_all_98_operations_match_across_mcp_http_json_cli_and_axi(self):
         core_rows = {op["name"]: op for op in catalog()}
-        self.assertEqual(len(core_rows), 98)
-        self.assertEqual(len(MODELS), 98)
+        self.assertEqual(len(core_rows), 106)
+        self.assertEqual(len(MODELS), 106)
         self.assertTrue(CURVE_OPS <= set(core_rows))
 
         # 1. HTTP REST transport (/v1/operations)
@@ -457,14 +457,19 @@ class FourTransportParityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(batch_input([create, path, *curve_steps], True)), 10)
 
         # 4. AXI CLI transport (operations + schema for all 8 new curve ops)
-        proc = subprocess.run(
-            [sys.executable, "-B", "-m", "corelx.axi", "operations", "--limit", "100", "--format", "json"],
-            cwd=ROOT, encoding="utf-8", capture_output=True, timeout=30,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        axi_ops = json.loads(proc.stdout)
-        self.assertEqual(axi_ops["total"], 98)
-        axi_names = {item["name"]: item["access"] for item in axi_ops["items"]}
+        axi_items = []
+        total = None
+        for offset in (0, 100):
+            proc = subprocess.run(
+                [sys.executable, "-B", "-m", "corelx.axi", "operations", "--offset", str(offset), "--limit", "100", "--format", "json"],
+                cwd=ROOT, encoding="utf-8", capture_output=True, timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            page_data = json.loads(proc.stdout)
+            total = page_data["total"]
+            axi_items.extend(page_data["items"])
+        self.assertEqual(total, 106)
+        axi_names = {item["name"]: item["access"] for item in axi_items}
         self.assertEqual(set(axi_names), set(core_rows))
         for name, row in core_rows.items():
             self.assertEqual(axi_names[name], "read" if row["read_only"] else "write", name)
