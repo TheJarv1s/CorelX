@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2026-12-29
+
+- Add 8 text and typography operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 114 operations (18 read / 96 write): `fit_text_to_path`, `convert_text_kind`, `format_text_range`, `set_paragraph_spacing`, `set_text_frame_alignment`, `set_opentype_features`, `set_bullets`, and `set_drop_cap`.
+- Fix `installed_fonts()` to merge installed Windows `SYMBOL_CHARSET` font families via `EnumFontFamiliesExW` (guarded to Windows) so symbol fonts omitted by CorelDRAW v26.2 `App.FontList` are recognized by `list_fonts` and text operations.
+- Document verified CorelDRAW v26.2 COM behavior: `set_opentype_features` validates tags globally via `App.GetSupportedOpenTypeFeatures()` without per-font GSUB verification; `set_bullets` defaults to the target text's current font when `font` is omitted and assigns `BulletHangingIndent` explicitly after `ApplyBulletEffect`.
+- Add offline contract tests, a runnable `examples/typography.json` batch example, and live CorelDRAW 26.2.0.170 verification.
+
 ## [0.8.0] - 2026-12-29
 
 - Add 8 geometry, dimensioning, connector, and layout operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 106 operations (18 read / 88 write): `create_polygon`, `create_spiral`, `create_grid_boxes`, `create_dimension`, `create_connector`, `repeat_shapes`, `set_rotation_center`, and `create_angled_guide`.

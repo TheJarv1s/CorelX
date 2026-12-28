@@ -1,0 +1,9 @@
+[
+  {"operation":"create_document","args":{"width_mm":140,"height_mm":100}},
+  {"operation":"create_paragraph","args":{"doc_id":"@last","x_mm":12,"y_mm":12,"width_mm":116,"height_mm":72,"text":"Typography demo line\rSecond paragraph item","font":"Arial","size_pt":12,"bold":false,"italic":false,"alignment":"left"}},
+  {"operation":"format_text_range","args":{"doc_id":"@last","shape_id":"@last","start":0,"end":10,"bold":true,"case":"all_caps"}},
+  {"operation":"set_paragraph_spacing","args":{"doc_id":"@last","shape_id":"@last","line_spacing_type":"percent_char_height","line_spacing":125,"para_after":6,"left_indent_mm":4}},
+  {"operation":"set_text_frame_alignment","args":{"doc_id":"@last","shape_id":"@last","alignment":"center"}},
+  {"operation":"set_drop_cap","args":{"doc_id":"@last","shape_id":"@last","paragraph_index":1,"enabled":true,"lines_dropped":2,"distance_from_text_mm":1.5}},
+  {"operation":"set_bullets","args":{"doc_id":"@last","shape_id":"@last","paragraph_index":2,"enabled":true,"symbol":"•","hanging_indent":true}}
+]

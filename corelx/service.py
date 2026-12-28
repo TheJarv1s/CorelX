@@ -3,6 +3,7 @@ import logging
 from hashlib import sha256
 import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
@@ -18,10 +19,13 @@ from .storage import Storage, plain
 
 def _windows_symbol_fonts():
     """Return installed Windows SYMBOL_CHARSET font families omitted by CorelDRAW v26.2 App.FontList."""
-    if os.name != "nt":
+    if sys.platform != "win32" or os.name != "nt":
         return []
     import ctypes
     from ctypes import wintypes
+
+    if not hasattr(ctypes, "WinDLL") or not hasattr(ctypes, "WINFUNCTYPE"):
+        return []
 
     class LOGFONTW(ctypes.Structure):
         _fields_ = [
