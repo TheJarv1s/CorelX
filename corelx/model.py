@@ -1089,6 +1089,177 @@ class SetDropCap(ObjectTarget):
     hanging_indent: bool = False
 
 
+PaletteIdName = Literal[
+    "custom", "trumatch", "pantone_process", "pantone_corel8", "uniform",
+    "focoltone", "spectramaster", "toyo", "dic", "lab", "user_inks", "hks",
+    "web_safe", "pantone_metallic", "pantone_pastel_coated",
+    "pantone_pastel_uncoated", "pantone_hex_coated", "pantone_hex_uncoated",
+    "pantone_matte", "pantone_coated", "pantone_uncoated",
+    "pantone_process_euro", "pantone_solid2process_euro", "svg",
+]
+
+MergeModeName = Literal[
+    "normal", "and", "or", "xor", "invert", "add", "subtract", "multiply",
+    "divide", "if_lighter", "if_darker", "texturize", "color", "hue",
+    "saturation", "lightness", "red", "green", "blue", "difference", "behind",
+    "screen", "overlay", "softlight", "hardlight", "dodge", "burn", "exclusion",
+]
+
+
+class SetSpotColor(ObjectTarget):
+    mode: Literal["fixed", "by_name", "registration"]
+    palette_id: PaletteIdName | None = None
+    palette_index: int | None = Field(default=None, ge=1, le=100000)
+    palette_identifier: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")
+    spot_color_name: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$")
+    tint: int = Field(default=100, ge=0, le=100)
+    target: Literal["fill", "outline", "both"] = "fill"
+    outline_width_mm: float | None = Field(default=None, gt=0.0, le=20.0)
+
+    @model_validator(mode="after")
+    def valid_mode_fields(self):
+        if self.mode == "fixed":
+            if self.palette_id is None or self.palette_index is None:
+                raise ValueError("fixed mode requires palette_id and palette_index.")
+            if self.palette_identifier is not None or self.spot_color_name is not None:
+                raise ValueError("palette_identifier and spot_color_name are only valid for by_name mode.")
+        elif self.mode == "by_name":
+            if self.palette_identifier is None or self.spot_color_name is None:
+                raise ValueError("by_name mode requires palette_identifier and spot_color_name.")
+            if self.palette_id is not None or self.palette_index is not None:
+                raise ValueError("palette_id and palette_index are only valid for fixed mode.")
+        else:
+            if any(v is not None for v in (self.palette_id, self.palette_index, self.palette_identifier, self.spot_color_name)):
+                raise ValueError("registration mode does not accept palette or spot name fields.")
+        if self.target == "fill" and self.outline_width_mm is not None:
+            raise ValueError("outline_width_mm is only valid when target is outline or both.")
+        return self
+
+
+class SetFountainTransparency(ObjectTarget):
+    start_pct: int = Field(default=0, ge=0, le=100)
+    end_pct: int = Field(default=100, ge=0, le=100)
+    type: Literal["linear", "radial", "conical", "square"] = "linear"
+    angle_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    steps: int = Field(default=0, ge=0, le=999)
+    edge_pad: int = Field(default=0, ge=0, le=49)
+    midpoint: int = Field(default=50, ge=1, le=99)
+    center_offset_x_pct: float = Field(default=0.0, ge=-100.0, le=100.0)
+    center_offset_y_pct: float = Field(default=0.0, ge=-100.0, le=100.0)
+    merge_mode: MergeModeName = "normal"
+    applied_to: Literal["fill", "outline", "both"] = "both"
+
+
+class AdjustColorTone(ObjectTarget):
+    mode: Literal["bci", "hsl", "color_balance", "gamma"]
+    brightness: int | None = Field(default=None, ge=-100, le=100)
+    contrast: int | None = Field(default=None, ge=-100, le=100)
+    intensity: int | None = Field(default=None, ge=-100, le=100)
+    hue: int | None = Field(default=None, ge=-180, le=180)
+    saturation: int | None = Field(default=None, ge=-100, le=100)
+    lightness: int | None = Field(default=None, ge=-100, le=100)
+    cyan_red: int | None = Field(default=None, ge=-100, le=100)
+    magenta_green: int | None = Field(default=None, ge=-100, le=100)
+    yellow_blue: int | None = Field(default=None, ge=-100, le=100)
+    shadows: bool = True
+    midtones: bool = True
+    highlights: bool = True
+    preserve_luminance: bool = True
+    gamma: float | None = Field(default=None, ge=0.1, le=10.0)
+
+    @model_validator(mode="after")
+    def valid_tone_mode(self):
+        bci = (self.brightness, self.contrast, self.intensity)
+        hsl = (self.hue, self.saturation, self.lightness)
+        cb = (self.cyan_red, self.magenta_green, self.yellow_blue)
+        if self.mode == "bci":
+            if all(v is None for v in bci):
+                raise ValueError("bci mode requires at least one of brightness, contrast, or intensity.")
+            if any(v is not None for v in (*hsl, *cb, self.gamma)):
+                raise ValueError("Unexpected parameters for bci mode.")
+        elif self.mode == "hsl":
+            if all(v is None for v in hsl):
+                raise ValueError("hsl mode requires at least one of hue, saturation, or lightness.")
+            if any(v is not None for v in (*bci, *cb, self.gamma)):
+                raise ValueError("Unexpected parameters for hsl mode.")
+        elif self.mode == "color_balance":
+            if all(v is None for v in cb):
+                raise ValueError("color_balance mode requires at least one of cyan_red, magenta_green, or yellow_blue.")
+            if not (self.shadows or self.midtones or self.highlights):
+                raise ValueError("color_balance mode requires at least one tonal range enabled.")
+            if any(v is not None for v in (*bci, *hsl, self.gamma)):
+                raise ValueError("Unexpected parameters for color_balance mode.")
+        else:
+            if self.gamma is None:
+                raise ValueError("gamma mode requires gamma.")
+            if any(v is not None for v in (*bci, *hsl, *cb)):
+                raise ValueError("Unexpected parameters for gamma mode.")
+        return self
+
+
+class ResampleBitmap(ObjectTarget):
+    width_px: int = Field(default=0, ge=0, le=16000)
+    height_px: int = Field(default=0, ge=0, le=16000)
+    resolution_x_dpi: float = Field(default=0.0, ge=0.0, le=2400.0)
+    resolution_y_dpi: float = Field(default=0.0, ge=0.0, le=2400.0)
+    anti_alias: bool = True
+
+    @model_validator(mode="after")
+    def some_dimension(self):
+        if self.width_px == 0 and self.height_px == 0 and self.resolution_x_dpi == 0.0 and self.resolution_y_dpi == 0.0:
+            raise ValueError("Supply at least one positive pixel dimension or DPI resolution.")
+        return self
+
+
+class ConvertBitmapMode(ObjectTarget):
+    mode: Literal["grayscale", "rgb", "cmyk", "lab"]
+
+
+class TraceBitmapCopy(ObjectTarget):
+    trace_type: Literal[
+        "line_art", "logo", "detailed_logo", "clipart",
+        "low_quality_image", "high_quality_image", "technical", "line_drawing",
+    ] = "logo"
+    smoothing: int = Field(default=-1, ge=-1, le=100)
+    detail_level_percent: int = Field(default=0, ge=0, le=100)
+    color_mode: Literal["mixed", "cmyk", "rgb", "gray"] = "mixed"
+    palette_id: PaletteIdName = "custom"
+    color_count: int = Field(default=0, ge=0, le=256)
+    remove_background: bool = True
+    remove_entire_back_color: bool = False
+
+
+class CreateContourEffect(ObjectTarget):
+    direction: Literal["inside", "outside", "to_center"] = "outside"
+    offset_mm: float = Field(gt=0.0, le=500.0)
+    steps: int = Field(default=1, ge=1, le=64)
+    blend_type: Literal["direct", "rainbow_cw", "rainbow_ccw"] = "direct"
+    outline_color: RGBColor | CMYKColor | None = None
+    fill_color: RGBColor | CMYKColor | None = None
+    fill_color2: RGBColor | CMYKColor | None = None
+    spacing_accel: int = Field(default=0, ge=-100, le=100)
+    color_accel: int = Field(default=0, ge=-100, le=100)
+    end_cap: Literal["butt", "round", "square"] = "square"
+    corner_type: Literal[
+        "bevel", "offset_bevel", "round", "mitered_bevel",
+        "mitered_offset_bevel", "mitered_round",
+    ] = "mitered_offset_bevel"
+    miter_limit: float = Field(default=0.0, ge=0.0, le=500.0)
+
+
+class SetLensEffect(ObjectTarget):
+    enabled: bool = True
+    lens_type: Literal[
+        "magnify", "fish_eye", "wireframe", "color_limit", "color_add",
+        "invert", "brighten", "tinted_grayscale", "heat_map",
+        "transparency", "custom_color_map",
+    ] = "transparency"
+    rate_or_magnification: float = Field(default=50.0, ge=-100.0, le=1000.0)
+    color1: RGBColor | CMYKColor | None = None
+    color2: RGBColor | CMYKColor | None = None
+    color_map_palette: Literal["direct", "rainbow_cw", "rainbow_ccw"] = "direct"
+
+
 MODELS = {
     "health": Args, "list_documents": Slice, "inspect_document": Inspect,
     "list_shapes": Inspect, "create_document": Sheet, "create_rectangle": StyledRect,
@@ -1149,10 +1320,17 @@ TEXT_MODELS = {
     "set_text_frame_alignment": SetTextFrameAlignment, "set_opentype_features": SetOpenTypeFeatures,
     "set_bullets": SetBullets, "set_drop_cap": SetDropCap,
 }
+COLOR_EFFECT_MODELS = {
+    "set_spot_color": SetSpotColor, "set_fountain_transparency": SetFountainTransparency,
+    "adjust_color_tone": AdjustColorTone, "resample_bitmap": ResampleBitmap,
+    "convert_bitmap_mode": ConvertBitmapMode, "trace_bitmap_copy": TraceBitmapCopy,
+    "create_contour_effect": CreateContourEffect, "set_lens_effect": SetLensEffect,
+}
 ADVANCED.update(CDR_EDIT_MODELS)
 ADVANCED.update(CURVE_MODELS)
 ADVANCED.update(GEOMETRY_MODELS)
 ADVANCED.update(TEXT_MODELS)
+ADVANCED.update(COLOR_EFFECT_MODELS)
 ADVANCED.update(DIAGNOSTIC_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
