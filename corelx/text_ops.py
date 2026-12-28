@@ -102,6 +102,14 @@ def _plain_paragraph_frame(s):
     return frame
 
 
+def _optional_enum_read(obj, attr, names):
+    try:
+        raw = int(getattr(obj, attr))
+    except Exception:
+        return None
+    return names.get(raw, raw)
+
+
 def fit_text_to_path(c, a):
     """Fit editable text to a vector path (rectangle, ellipse, curve or polygon) and configure TextOnPath placement."""
     p = c.doc.ActivePage
@@ -113,6 +121,8 @@ def fit_text_to_path(c, a):
         raise Fault("CONTEXT", "PowerClip containers cannot be fitted directly.")
     if _is_fitted_to_path(s):
         raise Fault("FRAME", "Text is already fitted to a path.")
+    if a.quadrant is not None and path.Type == 3 and not bool(getattr(getattr(path, "Curve", None), "Closed", True)):
+        raise Fault("FRAME", "Quadrant is only available when fitting text to a closed path.")
     if not s.Text.IsArtisticText:
         if s.Text.Frames.Count > 1:
             raise Fault("FRAME", "Cannot fit linked multi-frame paragraph text to a path.")
@@ -161,12 +171,16 @@ def fit_text_to_path(c, a):
         "path_id": actual_path_id,
         "distance_from_path_mm": doc_to_mm(c.doc, tp.DistanceFromPath),
         "offset_mm": doc_to_mm(c.doc, tp.Offset),
-        "orientation": _FITTED_ORIENTATION_NAMES.get(int(tp.Orientation), int(tp.Orientation)),
-        "placement": _FITTED_PLACEMENT_NAMES.get(int(tp.Placement), int(tp.Placement)),
-        "vert_placement": _FITTED_VERT_PLACEMENT_NAMES.get(int(tp.VertPlacement), int(tp.VertPlacement)),
+        "orientation": _optional_enum_read(tp, "Orientation", _FITTED_ORIENTATION_NAMES),
+        "placement": _optional_enum_read(tp, "Placement", _FITTED_PLACEMENT_NAMES),
+        "vert_placement": _optional_enum_read(tp, "VertPlacement", _FITTED_VERT_PLACEMENT_NAMES),
         "place_on_other_side": bool(tp.PlaceOnOtherSide),
-        "quadrant": _FITTED_QUADRANT_NAMES.get(int(tp.Quadrant), int(tp.Quadrant)),
+        "quadrant": _optional_enum_read(tp, "Quadrant", _FITTED_QUADRANT_NAMES),
     }
+
+
+def _normalize_line_breaks(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n")
 
 
 def convert_text_kind(c, a):
@@ -201,16 +215,48 @@ def convert_text_kind(c, a):
             text.ConvertToArtistic()
         else:
             text.ConvertToParagraph()
-    if bool(text.IsArtisticText) != want_artistic or text.Story.Text != original:
+    converted = text.Story.Text
+    if bool(text.IsArtisticText) != want_artistic or _normalize_line_breaks(converted) != _normalize_line_breaks(original):
         _restore_dirty(c.doc, was_dirty)
         raise Fault("VERIFY", "Text conversion did not match the requested kind or altered the story.")
     return {
         **row(p, s),
         "text_type": _TEXT_TYPE_NAMES.get(int(text.Type), int(text.Type)),
         "is_artistic": bool(text.IsArtisticText),
-        "text": text.Story.Text,
+        "text": converted,
         "changed": True,
     }
+
+
+def _read_range_fill(text, u16_start, observed):
+    if observed.Fill.Type == 1:
+        return color_values(observed.Fill.UniformColor)
+    raw = observed.Text
+    if not any(ch in raw for ch in ("\r", "\n", "\x0b")):
+        return None
+    colors = []
+    offset = 0
+    seg_start = None
+    for ch in raw:
+        ch_len = len(ch.encode("utf-16-le")) // 2
+        if ch in ("\r", "\n", "\x0b"):
+            if seg_start is not None:
+                sub = text.Range(u16_start + seg_start, u16_start + offset)
+                if sub.Fill.Type != 1:
+                    return None
+                colors.append(color_values(sub.Fill.UniformColor))
+                seg_start = None
+        elif seg_start is None:
+            seg_start = offset
+        offset += ch_len
+    if seg_start is not None:
+        sub = text.Range(u16_start + seg_start, u16_start + offset)
+        if sub.Fill.Type != 1:
+            return None
+        colors.append(color_values(sub.Fill.UniformColor))
+    if colors and all(c == colors[0] for c in colors):
+        return colors[0]
+    return None
 
 
 def format_text_range(c, a):
@@ -247,7 +293,7 @@ def format_text_range(c, a):
         if a.fill is not None:
             span.Fill.ApplyUniformFill(native_color(c.app, a.fill))
     observed = s.Text.Range(u16_start, u16_end)
-    fill_out = color_values(observed.Fill.UniformColor) if observed.Fill.Type == 1 else None
+    fill_out = _read_range_fill(s.Text, u16_start, observed)
     if (
         s.Text.Story.Text != original
         or observed.Text != expected_text
@@ -306,12 +352,17 @@ def set_paragraph_spacing(c, a):
     was_dirty = _is_dirty(c.doc)
     with _command_group(c.doc, "set paragraph spacing"):
         if needs_line_call:
-            rng.SetLineSpacing(
-                spacing_type,
-                float(a.line_spacing) if a.line_spacing is not None else -1.0,
-                float(a.para_before) if a.para_before is not None else -1.0,
-                float(a.para_after) if a.para_after is not None else -1.0,
-            )
+            ls = float(a.line_spacing) if a.line_spacing is not None else -1.0
+            pb = float(a.para_before) if a.para_before is not None else -1.0
+            pa = float(a.para_after) if a.para_after is not None else -1.0
+            paragraphs = getattr(rng, "Paragraphs", None) if a.paragraph_index is None else None
+            # CorelDRAW v26.2 drops non-sentinel parameters on paragraphs 2..N when
+            # Story.SetLineSpacing receives any -1.0 ("unchanged") sentinel.
+            if paragraphs is not None and paragraphs.Count > 1 and -1.0 in (ls, pb, pa):
+                for i in range(1, paragraphs.Count + 1):
+                    paragraphs.Item(i).SetLineSpacing(spacing_type, ls, pb, pa)
+            else:
+                rng.SetLineSpacing(spacing_type, ls, pb, pa)
         if a.first_line_indent_mm is not None:
             rng.FirstLineIndent = mm_to_doc(c.doc, a.first_line_indent_mm)
         if a.left_indent_mm is not None:
@@ -404,6 +455,19 @@ def set_opentype_features(c, a):
     }
 
 
+def _read_effect(rng, paragraph_index):
+    eff = int(rng.Effect)
+    # CorelDRAW v26.2 can report Story.Effect == -1 (mixed) on 3+ paragraph stories
+    # even when every paragraph shares the exact same uniform effect.
+    if eff == -1 and paragraph_index is None:
+        paragraphs = getattr(rng, "Paragraphs", None)
+        if paragraphs is not None and paragraphs.Count > 0:
+            vals = {int(paragraphs.Item(i).Effect) for i in range(1, paragraphs.Count + 1)}
+            if len(vals) == 1:
+                return next(iter(vals))
+    return eff
+
+
 def set_bullets(c, a):
     """Apply or remove paragraph bullet effects on a whole story or one 1-based paragraph frame."""
     p = c.doc.ActivePage
@@ -424,9 +488,11 @@ def set_bullets(c, a):
                 mm_to_doc(c.doc, a.horizontal_position_mm),
                 bool(a.hanging_indent),
             )
-    eff = int(rng.Effect)
+            # CorelDRAW v26.2 ignores HangingIndent=False in ApplyBulletEffect; assign the property explicitly.
+            rng.BulletHangingIndent = bool(a.hanging_indent)
+    eff = _read_effect(rng, a.paragraph_index)
     expected_eff = 1 if a.enabled else 0
-    if eff != expected_eff:
+    if eff != expected_eff or (eff == 1 and bool(rng.BulletHangingIndent) != bool(a.hanging_indent)):
         _restore_dirty(c.doc, was_dirty)
         raise Fault("VERIFY", "Bullet effect state did not match Corel's readback.")
     return {
@@ -460,7 +526,7 @@ def set_drop_cap(c, a):
                 mm_to_doc(c.doc, a.distance_from_text_mm),
                 bool(a.hanging_indent),
             )
-    eff = int(rng.Effect)
+    eff = _read_effect(rng, a.paragraph_index)
     expected_eff = 2 if a.enabled else 0
     if eff != expected_eff:
         _restore_dirty(c.doc, was_dirty)

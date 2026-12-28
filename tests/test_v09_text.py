@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import httpx
 from pydantic import ValidationError
@@ -703,6 +703,215 @@ class FourTransportParityV09Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sproc.returncode, 0, sproc.stderr)
             sdata = json.loads(sproc.stdout)
             self.assertEqual(sdata["schema"], core_rows[op]["inputSchema"], op)
+
+
+class V26LiveQuirksRegressionTests(unittest.TestCase):
+    def test_fit_text_to_path_open_curve_quadrant_unavailable(self):
+        txt, _ = _make_text_shape(1, "Дуга", artistic=True)
+        open_curve = _make_path_shape(2, kind=3)
+        open_curve.Curve = SimpleNamespace(Closed=False)
+
+        class _OpenPathTextOnPath:
+            def __init__(self, shape_obj, path_obj):
+                self.Text = shape_obj
+                self.Path = path_obj
+                self.DistanceFromPath = 0.0
+                self.Offset = 0.0
+                self.Orientation = 0
+                self.Placement = 0
+                self.VertPlacement = 1
+                self.PlaceOnOtherSide = False
+
+            @property
+            def Quadrant(self):
+                raise RuntimeError("Quadrant parameter is not available for text fitted to an open path")
+
+        def open_fit(path):
+            tp = _OpenPathTextOnPath(txt, path)
+            eff = SimpleNamespace(Type=3, TextOnPath=tp, Clear=Mock())
+            txt.Effects.Count = 1
+            txt.Effects.TextOnPathEffect = eff
+            txt.Text.Frame.IsFittedToPath = True
+            txt.Text.Type = 2
+            return eff
+
+        txt.Text.FitToPath = open_fit
+        ctx = _make_ctx([txt, open_curve])
+
+        # Explicitly requesting quadrant on an open curve fails pre-flight before COM mutation
+        with self.assertRaises(Fault) as err:
+            text_ops.fit_text_to_path(ctx, TEXT_MODELS["fit_text_to_path"].model_validate({
+                **DOC, "shape_id": 1, "path_id": 2, "quadrant": "top",
+            }))
+        self.assertEqual(err.exception.code, "FRAME")
+
+        # Omitting quadrant succeeds and reads quadrant as None instead of raising COM error
+        res = text_ops.fit_text_to_path(ctx, TEXT_MODELS["fit_text_to_path"].model_validate({
+            **DOC, "shape_id": 1, "path_id": 2, "distance_from_path_mm": 2.0, "placement": "center",
+        }))
+        self.assertIsNone(res["quadrant"])
+        self.assertEqual(res["placement"], "center")
+
+    def test_convert_text_kind_normalizes_cr_and_vertical_tab(self):
+        txt, _ = _make_text_shape(1, "Строка 1   пробелы\rСтрока 2", artistic=True)
+
+        def v26_to_para():
+            txt.Text.IsArtisticText = False
+            txt.Text.Type = 1
+            txt.Text.Story.Text = txt.Text.Story.Text.replace("\r", "\x0b")
+
+        def v26_to_art():
+            txt.Text.IsArtisticText = True
+            txt.Text.Type = 0
+            txt.Text.Story.Text = txt.Text.Story.Text.replace("\x0b", "\r")
+
+        txt.Text.ConvertToParagraph = v26_to_para
+        txt.Text.ConvertToArtistic = v26_to_art
+        ctx = _make_ctx([txt])
+
+        r_para = text_ops.convert_text_kind(ctx, TEXT_MODELS["convert_text_kind"].model_validate({
+            **DOC, "shape_id": 1, "target": "paragraph",
+        }))
+        self.assertEqual(r_para["text"], "Строка 1   пробелы\x0bСтрока 2")
+
+        r_art = text_ops.convert_text_kind(ctx, TEXT_MODELS["convert_text_kind"].model_validate({
+            **DOC, "shape_id": 1, "target": "artistic",
+        }))
+        self.assertEqual(r_art["text"], "Строка 1   пробелы\rСтрока 2")
+
+        # Actual text corruption must still fail verification
+        def corrupt_to_para():
+            txt.Text.IsArtisticText = False
+            txt.Text.Type = 1
+            txt.Text.Story.Text = "Строка 1"
+
+        txt.Text.ConvertToParagraph = corrupt_to_para
+        with self.assertRaises(Fault) as err:
+            text_ops.convert_text_kind(ctx, TEXT_MODELS["convert_text_kind"].model_validate({
+                **DOC, "shape_id": 1, "target": "paragraph",
+            }))
+        self.assertEqual(err.exception.code, "VERIFY")
+
+    def test_format_text_range_multiparagraph_fill_readback(self):
+        story = "Абзац 1\rАбзац 2"
+        txt, spans = _make_text_shape(1, story, artistic=False)
+        # Simulate CorelDRAW v26.2: multi-paragraph TextRange returns Fill.Type == 0 even after ApplyUniformFill,
+        # while each single-paragraph sub-range reports Fill.Type == 1 with the applied uniform color.
+        orig_range = txt.Text.Range
+
+        def v26_range(u_start, u_end):
+            rng = orig_range(u_start, u_end)
+            if "\r" in rng.Text:
+                def apply_multi(color):
+                    rng.Fill.Type = 0
+                    orig_range(0, 7).Fill.ApplyUniformFill(color)
+                    orig_range(8, 15).Fill.ApplyUniformFill(color)
+                rng.Fill.ApplyUniformFill = apply_multi
+            return rng
+
+        txt.Text.Range = v26_range
+        ctx = _make_ctx([txt])
+        res = text_ops.format_text_range(ctx, TEXT_MODELS["format_text_range"].model_validate({
+            **DOC, "shape_id": 1, "start": 0, "end": len(story), "fill": {"r": 12, "g": 34, "b": 56},
+        }))
+        self.assertEqual(res["fill"], {"r": 12, "g": 34, "b": 56})
+
+    def test_set_paragraph_spacing_sentinel_applies_per_paragraph(self):
+        para, _ = _make_text_shape(1, "P1\rP2", artistic=False, spacing_type=0)
+        p1 = _FakeTextRange("P1", spacing_type=0, line_spacing=100.0)
+        p2 = _FakeTextRange("P2", spacing_type=0, line_spacing=100.0)
+        para.Text.Story.Paragraphs = _FakeCollection([p1, p2])
+        # Wrap Story.SetLineSpacing to mirror v26.2 bug if called directly with -1.0
+        story_calls = []
+
+        def buggy_story_set(st, ls, pb, pa):
+            story_calls.append((st, ls, pb, pa))
+            para.Text.Story.LineSpacingType = st
+            para.Text.Story.LineSpacing = 1.1754943508222875e-38
+
+        def sync_para_set(target):
+            orig = target.SetLineSpacing
+
+            def _wrapped(st, ls, pb, pa):
+                orig(st, ls, pb, pa)
+                para.Text.Story.LineSpacingType = st
+                if ls >= 0:
+                    para.Text.Story.LineSpacing = ls
+                if pb >= 0:
+                    para.Text.Story.ParaSpacingBefore = pb
+                if pa >= 0:
+                    para.Text.Story.ParaSpacingAfter = pa
+            return _wrapped
+
+        para.Text.Story.SetLineSpacing = buggy_story_set
+        p1.SetLineSpacing = sync_para_set(p1)
+        p2.SetLineSpacing = sync_para_set(p2)
+
+        ctx = _make_ctx([para])
+        res = text_ops.set_paragraph_spacing(ctx, TEXT_MODELS["set_paragraph_spacing"].model_validate({
+            **DOC, "shape_id": 1, "line_spacing_type": "pt", "line_spacing": 16.0, "para_after": 6.0,
+        }))
+        self.assertEqual(story_calls, [])
+        self.assertEqual(res["line_spacing"], 16.0)
+        self.assertEqual(res["para_after"], 6.0)
+        self.assertEqual((p1.LineSpacing, p2.LineSpacing), (16.0, 16.0))
+        self.assertEqual((p1.ParaSpacingAfter, p2.ParaSpacingAfter), (6.0, 6.0))
+
+    def test_set_bullets_hanging_indent_false_and_mixed_story_effect(self):
+        para, _ = _make_text_shape(1, "A\rB\rC", artistic=False)
+        p1, p2, p3 = _FakeTextRange("A"), _FakeTextRange("B"), _FakeTextRange("C")
+        story = para.Text.Story
+        story.Paragraphs = _FakeCollection([p1, p2, p3])
+
+        def v26_apply_bullet(sym, font, size, shift, hpos, _hanging_ignored):
+            # Mirror CorelDRAW v26.2: ignores HangingIndent=False and sets Story.Effect == -1 on 3+ paragraphs
+            story.Effect = -1
+            for p in (p1, p2, p3):
+                p.Effect = 1
+            story.BulletSymbol = sym
+            story.BulletFont = "Bookshelf Symbol 7"
+            story.BulletSize = size
+            story.BulletBaselineShift = shift
+            story.BulletHorizontalPosition = hpos
+            story.BulletHangingIndent = True
+
+        def v26_no_effect():
+            story.Effect = -1
+            for p in (p1, p2, p3):
+                p.Effect = 0
+
+        story.ApplyBulletEffect = v26_apply_bullet
+        story.ApplyNoEffect = v26_no_effect
+        ctx = _make_ctx([para])
+
+        res_on = text_ops.set_bullets(ctx, TEXT_MODELS["set_bullets"].model_validate({
+            **DOC, "shape_id": 1, "enabled": True, "hanging_indent": False,
+        }))
+        self.assertTrue(res_on["enabled"])
+        self.assertEqual(res_on["effect"], "bullet")
+        self.assertFalse(res_on["hanging_indent"])
+        self.assertFalse(story.BulletHangingIndent)
+
+        res_off = text_ops.set_bullets(ctx, TEXT_MODELS["set_bullets"].model_validate({
+            **DOC, "shape_id": 1, "enabled": False,
+        }))
+        self.assertFalse(res_off["enabled"])
+        self.assertEqual(res_off["effect"], "none")
+
+    def test_service_installed_fonts_merges_windows_symbol_fonts(self):
+        from corelx import service as service_mod
+        from corelx.draw import Draw
+
+        class _FakeDraw(Draw):
+            def __init__(self):
+                self.app = SimpleNamespace(FontList=_FakeCollection(["Arial", "Calibri"]))
+
+        with tempfile.TemporaryDirectory() as root:
+            svc = Service(factory=Mock(), root=root, write=False)
+            svc.adapter = _FakeDraw()
+            with patch.object(service_mod, "_windows_symbol_fonts", return_value=["Bookshelf Symbol 7", "Wingdings", "Arial"]):
+                fonts = svc.installed_fonts()
+            self.assertEqual(fonts, ["Arial", "Calibri", "Bookshelf Symbol 7", "Wingdings"])
 
 
 if __name__ == "__main__":
