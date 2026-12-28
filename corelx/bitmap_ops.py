@@ -76,6 +76,9 @@ def resample_bitmap(c, a):
     cur_rx, cur_ry = float(bmp.ResolutionX), float(bmp.ResolutionY)
     _, _, w_mm, h_mm = bounds(page, s)
     _check_pixel_budget(cur_w, cur_h, w_mm, h_mm, cur_rx, cur_ry, a)
+    orig_left, orig_top = s.LeftX, s.TopY
+    orig_w_doc, orig_h_doc = s.SizeWidth, s.SizeHeight
+    preserve_bounds = (a.width_px > 0 or a.height_px > 0) and a.resolution_x_dpi == 0.0 and a.resolution_y_dpi == 0.0
 
     was_dirty = _is_dirty(c.doc)
     try:
@@ -87,6 +90,11 @@ def resample_bitmap(c, a):
                 float(a.resolution_x_dpi),
                 float(a.resolution_y_dpi),
             )
+            if preserve_bounds:
+                # CorelDRAW v26 keeps DPI constant when only pixel dimensions are supplied,
+                # shrinking or enlarging physical bounds; restore exact page geometry in place.
+                s.SetSize(orig_w_doc, orig_h_doc)
+                s.SetPosition(orig_left, orig_top)
     except Fault:
         raise
     except Exception:

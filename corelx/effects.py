@@ -199,7 +199,16 @@ def create_contour_effect(c, a):
         _restore_dirty(c.doc, was_dirty)
         raise Fault("MUTATION_UNCERTAIN", "Contour effect creation failed mid-mutation; inspect document state.") from None
 
-    if int(contour.Direction) != direction_val or int(contour.Steps) != a.steps:
+    actual_dir = int(contour.Direction)
+    actual_steps = int(contour.Steps)
+    # In CorelDRAW v26, cdrContourToCenter (2) computes Steps automatically from offset_mm.
+    steps_ok = actual_steps >= 1 if a.direction == "to_center" else actual_steps == a.steps
+    if actual_dir != direction_val or not steps_ok:
+        try:
+            effect.Clear()
+        except Exception:
+            pass
+        _restore_dirty(c.doc, was_dirty)
         raise Fault("VERIFY", "CorelDRAW returned different contour direction or step count.")
 
     return {

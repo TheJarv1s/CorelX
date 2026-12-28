@@ -51,15 +51,15 @@ def test():
     health, _, _ = invoke("health","--activate")
     initial = health["documents"]
     home, home_toon, _ = invoke("home","--activate",fmt="toon")
-    assert home["connection"]["state"] == "connected" and home["operations"] == 114
+    assert home["connection"]["state"] == "connected" and home["operations"] == 122
     ops_json,j, _ = invoke("operations","--limit","100")
     ops_toon,t,_ = invoke("operations","--limit","100",fmt="toon")
-    assert ops_json == ops_toon and ops_json["total"] == 114
+    assert ops_json == ops_toon and ops_json["total"] == 122
     assert ops_json["count"] == 100 and ops_json["offset"] == 0 and len(ops_json["items"]) == 100
     ops_page2, _, _ = invoke("operations","--offset","100","--limit","100")
-    assert ops_page2["total"] == 114 and ops_page2["count"] == 14 and ops_page2["offset"] == 100
-    assert len(ops_page2["items"]) == 14
-    assert len({item["name"] for item in ops_json["items"] + ops_page2["items"]}) == 114
+    assert ops_page2["total"] == 122 and ops_page2["count"] == 22 and ops_page2["offset"] == 100
+    assert len(ops_page2["items"]) == 22
+    assert len({item["name"] for item in ops_json["items"] + ops_page2["items"]}) == 122
     schema, _, _ = invoke("schema","impose_grid","--full")
     assert "bleed_mm" in schema["schema"]["properties"]
     path = plan("geometry.json", [

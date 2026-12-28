@@ -90,8 +90,19 @@ def _make_shape(sid, *, kind=1, left=10.0, top=90.0, width=40.0, height=30.0,
 
     class _Outline:
         Type = 1 if has_outline else 0
-        Width = 0.5 if has_outline else 0.0
+        _width = 0.5 if has_outline else 0.0
         _color = _make_color(5)
+
+        @property
+        def Width(self):
+            return self._width
+
+        @Width.setter
+        def Width(self, val):
+            log.append(("Outline.Width", val))
+            self._width = val
+            if val > 0:
+                self.Type = 1
 
         @property
         def Color(self):
@@ -103,10 +114,7 @@ def _make_shape(sid, *, kind=1, left=10.0, top=90.0, width=40.0, height=30.0,
             self._color = val
 
         def SetProperties(self, width, _style, color):
-            log.append(("Outline.SetProperties", width, color))
-            self.Type = 1
-            self.Width = width
-            self._color = color
+            raise AssertionError("v26.2 pywin32 rejects Outline.SetProperties with CDispatch Color")
 
     class _Fountain:
         Type = 1
@@ -210,6 +218,19 @@ def _make_shape(sid, *, kind=1, left=10.0, top=90.0, width=40.0, height=30.0,
         _log=log,
         _effects=eff_list,
     )
+
+    def _set_size(w, h):
+        log.append(("SetSize", w, h))
+        s.SizeWidth = w
+        s.SizeHeight = h
+
+    def _set_position(lx, ty):
+        log.append(("SetPosition", lx, ty))
+        s.LeftX = lx
+        s.TopY = ty
+
+    s.SetSize = _set_size
+    s.SetPosition = _set_position
     return s
 
 
@@ -400,6 +421,36 @@ class V10MockComTests(unittest.TestCase):
             self.assertEqual(out["mode"], payload["mode"])
             self.assertEqual(out["target"], payload["target"])
 
+    def test_set_spot_color_v26_registration_com_error_and_outline_width(self):
+        class _V26RegistrationColor:
+            Type = 20
+            IsSpot = False
+            IsTintable = True
+            Tint = 100
+            PaletteID = 0
+            Name = "unnamed color"
+
+            @property
+            def PaletteIndex(self):
+                raise RuntimeError("Incompatible color model for this property or method")
+
+            @property
+            def SpotColorID(self):
+                raise RuntimeError("Incompatible color model for this property or method")
+
+        s = _make_shape(1, kind=1, has_outline=False)
+        app = SimpleNamespace(CreateRegistrationColor=lambda: _V26RegistrationColor())
+        ctx, _, _ = _make_ctx([s], app=app)
+        a = validate("set_spot_color", {
+            "doc_id": DOC_ID, "revision": 0, "shape_id": 1,
+            "mode": "registration", "target": "outline", "outline_width_mm": 0.8,
+        }, True)
+        out = set_spot_color(ctx, a)
+        self.assertEqual(out["color"]["color_type"], 20)
+        self.assertNotIn("palette_index", out["color"])
+        self.assertEqual(s._log[0], ("Outline.Width", 0.8))
+        self.assertEqual(s._log[1][0], "Outline.Color")
+
     def test_set_fountain_transparency_sets_merge_and_applied_strictly_after(self):
         s = _make_shape(1, kind=1)
         ctx, _, _ = _make_ctx([s])
@@ -469,11 +520,33 @@ class V10MockComTests(unittest.TestCase):
             resample_bitmap(ctx3, a_big_dpi)
         self.assertEqual(err.exception.code, "LIMIT")
 
-        # Happy path
+        # Happy path (explicit px + DPI -> does not override SetSize/SetPosition)
         a_ok = validate("resample_bitmap", {"doc_id": DOC_ID, "revision": 0, "shape_id": 2, "width_px": 600, "height_px": 450, "resolution_x_dpi": 150.0, "resolution_y_dpi": 150.0}, True)
         out = resample_bitmap(ctx2, a_ok)
         self.assertEqual(out["size_px"], [600, 450])
         self.assertEqual(out["resolution_dpi"], [150.0, 150.0])
+        self.assertFalse(any(entry[0] == "SetSize" for entry in bmp._log))
+
+        # Pixel-only resample: simulate Corel v26 shrinking physical bounds, verify restore in place
+        bmp_px = _make_shape(4, kind=5, linked=False, left=15.0, top=85.0, width=50.0, height=40.0, px=(590, 472), dpi=(300.0, 300.0))
+        orig_resample = bmp_px.Bitmap.Resample
+
+        def _shrinking_resample(w, h, aa, rx, ry):
+            orig_resample(w, h, aa, rx, ry)
+            if (w > 0 or h > 0) and rx == 0.0 and ry == 0.0:
+                bmp_px.LeftX = 23.0
+                bmp_px.TopY = 78.5
+                bmp_px.SizeWidth = 33.9
+                bmp_px.SizeHeight = 27.1
+
+        bmp_px.Bitmap.Resample = _shrinking_resample
+        ctx4, _, _ = _make_ctx([bmp_px])
+        a_px_only = validate("resample_bitmap", {"doc_id": DOC_ID, "revision": 0, "shape_id": 4, "width_px": 400, "height_px": 320}, True)
+        out_px = resample_bitmap(ctx4, a_px_only)
+        self.assertEqual(out_px["size_px"], [400, 320])
+        self.assertEqual(list(out_px["bounds_mm"]), [15.0, 15.0, 50.0, 40.0])
+        self.assertIn(("SetSize", 50.0, 40.0), bmp_px._log)
+        self.assertIn(("SetPosition", 15.0, 85.0), bmp_px._log)
 
     def test_convert_bitmap_mode_and_uncertain_on_mismatch(self):
         bmp = _make_shape(1, kind=5, linked=False, bmp_mode=4)
@@ -545,6 +618,45 @@ class V10MockComTests(unittest.TestCase):
         self.assertIsNone(calls[0][6])
         self.assertEqual(out["contour_group_id"], 99)
         self.assertEqual(out["steps"], 2)
+
+    def test_create_contour_effect_to_center_accepts_auto_steps_and_clears_on_mismatch(self):
+        # Corel v26 computes Steps automatically for cdrContourToCenter (2).
+        s = _make_shape(1, kind=1, left=20.0, top=80.0, width=40.0, height=25.0)
+        group = _make_shape(101, kind=13, left=23.0, top=77.0, width=34.0, height=19.0)
+        clear_mock = Mock()
+        s.CreateContour = lambda *args: SimpleNamespace(
+            Type=6,
+            Contour=SimpleNamespace(Direction=2, Offset=args[1], Steps=4, EndCapType=args[9], CornerType=args[10], ContourGroup=group),
+            Clear=clear_mock,
+        )
+        ctx, doc, _ = _make_ctx([s])
+        a_tc = validate("create_contour_effect", {
+            "doc_id": DOC_ID, "revision": 0, "shape_id": 1,
+            "direction": "to_center", "offset_mm": 3.0, "steps": 2,
+        }, True)
+        out = create_contour_effect(ctx, a_tc)
+        self.assertEqual(out["direction"], "to_center")
+        self.assertEqual(out["steps"], 4)
+
+        # Mismatched steps for outside must clear the effect and restore Dirty.
+        s2 = _make_shape(2, kind=1, left=20.0, top=80.0, width=40.0, height=25.0)
+        clear_bad = Mock()
+        s2.CreateContour = lambda *args: SimpleNamespace(
+            Type=6,
+            Contour=SimpleNamespace(Direction=1, Offset=args[1], Steps=5, EndCapType=args[9], CornerType=args[10], ContourGroup=group),
+            Clear=clear_bad,
+        )
+        ctx2, doc2, _ = _make_ctx([s2])
+        doc2.Dirty = False
+        a_bad = validate("create_contour_effect", {
+            "doc_id": DOC_ID, "revision": 0, "shape_id": 2,
+            "direction": "outside", "offset_mm": 2.0, "steps": 2,
+        }, True)
+        with self.assertRaises(Fault) as err:
+            create_contour_effect(ctx2, a_bad)
+        self.assertEqual(err.exception.code, "VERIFY")
+        clear_bad.assert_called_once()
+        self.assertFalse(doc2.Dirty)
 
     def test_set_lens_effect_create_update_and_clear(self):
         s = _make_shape(1, kind=1)

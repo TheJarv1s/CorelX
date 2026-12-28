@@ -78,27 +78,38 @@ _APPLIED_TO = {
 _APPLIED_TO_NAMES = {v: k for k, v in _APPLIED_TO.items()}
 
 
+def _opt_attr(obj, name, default=None):
+    try:
+        return getattr(obj, name)
+    except Exception:
+        return default
+
+
 def _read_spot_color(color):
     if color is None:
         return None
     ctype = int(color.Type)
-    is_spot = bool(getattr(color, "IsSpot", False))
+    is_spot = bool(_opt_attr(color, "IsSpot", False))
     info = {
         "color_type": ctype,
         "is_spot": is_spot,
     }
     if is_spot:
-        info["spot_color_name"] = str(getattr(color, "SpotColorName", "") or "")
-        info["spot_color_id"] = int(getattr(color, "SpotColorID", 0))
-    if bool(getattr(color, "IsTintable", is_spot)):
-        info["tint"] = int(getattr(color, "Tint", 100))
-    pid = getattr(color, "PaletteID", None)
+        info["spot_color_name"] = str(_opt_attr(color, "SpotColorName", "") or "")
+        spot_id = _opt_attr(color, "SpotColorID", None)
+        if spot_id is not None:
+            info["spot_color_id"] = int(spot_id)
+    if bool(_opt_attr(color, "IsTintable", is_spot)):
+        tint = _opt_attr(color, "Tint", None)
+        if tint is not None:
+            info["tint"] = int(tint)
+    pid = _opt_attr(color, "PaletteID", None)
     if pid is not None:
         info["palette_id"] = int(pid)
-    pidx = getattr(color, "PaletteIndex", None)
+    pidx = _opt_attr(color, "PaletteIndex", None)
     if pidx is not None:
         info["palette_index"] = int(pidx)
-    name = getattr(color, "Name", None)
+    name = _opt_attr(color, "Name", None)
     if callable(name):
         try:
             info["name"] = str(name(False) or "")
@@ -158,9 +169,8 @@ def set_spot_color(c, a):
                 s.Fill.ApplyUniformFill(color)
             if a.target in ("outline", "both"):
                 if a.outline_width_mm is not None:
-                    s.Outline.SetProperties(a.outline_width_mm, None, color)
-                else:
-                    s.Outline.Color = color
+                    s.Outline.Width = a.outline_width_mm
+                s.Outline.Color = color
     except Fault:
         raise
     except Exception:
