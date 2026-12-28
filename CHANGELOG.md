@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0] - 2026-12-29
+
+- Add 8 color, bitmap, and live-effect operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 122 operations (18 read / 104 write): `set_spot_color`, `set_fountain_transparency`, `adjust_color_tone`, `resample_bitmap`, `convert_bitmap_mode`, `trace_bitmap_copy`, `create_contour_effect`, and `set_lens_effect`.
+- Extend `Service.check_template` to accept saved CDR templates containing live contour groups (`kind=13`) and drop shadow groups (`kind=16`).
+- Document and handle verified CorelDRAW v26.2 COM behavior: `set_spot_color` `by_name` mode expects a CorelDRAW palette GUID (`PaletteIdentifier`, e.g. `fc6ccd74-10a8-4152-8901-a51facb47785` for PANTONE Coated) rather than a display name, and registration colors guard optional COM properties and assign outline width and color separately; `set_fountain_transparency` applies `MergeMode` and `AppliedTo` strictly after `ApplyFountainTransparency`; `adjust_color_tone` calls `ApplyEffectBCI` positionally to avoid the v26.2 type-library `Brighness` parameter typo; `resample_bitmap` restores physical page bounds in place when only pixel dimensions are supplied; and `create_contour_effect` in `to_center` mode lets CorelDRAW compute `Steps` automatically from geometry and `offset_mm`, ignoring the passed `steps` value.
+- Add offline contract tests, a runnable `examples/color_effects.json` batch example, and live CorelDRAW 26.2.0.170 verification.
+
 ## [0.9.0] - 2026-12-29
 
 - Add 8 text and typography operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 114 operations (18 read / 96 write): `fit_text_to_path`, `convert_text_kind`, `format_text_range`, `set_paragraph_spacing`, `set_text_frame_alignment`, `set_opentype_features`, `set_bullets`, and `set_drop_cap`.

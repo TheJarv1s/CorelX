@@ -30,8 +30,10 @@ HANDLERS.update(text_ops.HANDLERS)
 HANDLERS.update(color_ops.HANDLERS)
 HANDLERS.update(bitmap_ops.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
-DESCRIPTIONS.update(create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
+DESCRIPTIONS.update(create_contour_effect="Create a live interactive contour effect on a plain vector shape or artistic text. Note: in to_center mode, CorelDRAW computes the step count automatically from shape geometry and offset_mm, ignoring the passed steps value.",
+                    create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
                     impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
                     list_assets="List approved session asset IDs and kinds, including saved CDR templates.",
                     list_fonts="Search installed Corel fonts by substring and paginate the matches.",
-                    open_template_copy="Clone a CDR returned by save_as, or a saved local CDR approved by the operator via --cdr-file or manifest ID.")
+                    open_template_copy="Clone a CDR returned by save_as, or a saved local CDR approved by the operator via --cdr-file or manifest ID.",
+                    set_spot_color="Apply a fixed-palette, named spot, or registration color to fill, outline, or both on a vector or text shape. Note: in by_name mode, palette_identifier expects a CorelDRAW palette GUID (PaletteIdentifier, e.g. fc6ccd74-10a8-4152-8901-a51facb47785 for PANTONE Coated), not a display name.")

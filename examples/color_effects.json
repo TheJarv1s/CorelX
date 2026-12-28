@@ -1,0 +1,10 @@
+[
+  {"operation":"create_document","args":{"width_mm":140,"height_mm":100}},
+  {"operation":"create_rectangle","args":{"doc_id":"@last","x_mm":16,"y_mm":18,"width_mm":38,"height_mm":26,"fill":{"color":{"r":24,"g":100,"b":200}}}},
+  {"operation":"set_spot_color","args":{"doc_id":"@last","shape_id":"@last","mode":"fixed","palette_id":"pantone_coated","palette_index":1,"tint":80,"target":"fill"}},
+  {"operation":"create_contour_effect","args":{"doc_id":"@last","shape_id":"@last","direction":"outside","offset_mm":2.5,"steps":2,"outline_color":{"r":20,"g":40,"b":90}}},
+  {"operation":"create_ellipse","args":{"doc_id":"@last","x_mm":76,"y_mm":18,"width_mm":44,"height_mm":28,"fill":{"color":{"r":225,"g":85,"b":45}}}},
+  {"operation":"set_fountain_transparency","args":{"doc_id":"@last","shape_id":"@last","type":"linear","start_pct":15,"end_pct":85,"angle_deg":45,"merge_mode":"multiply","applied_to":"fill"}},
+  {"operation":"rasterize_copy","args":{"doc_id":"@last","shape_id":"@last","dpi":150,"mode":"rgb"}},
+  {"operation":"convert_bitmap_mode","args":{"doc_id":"@last","shape_id":"@last","mode":"cmyk"}}
+]

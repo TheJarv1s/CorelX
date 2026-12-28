@@ -13,6 +13,7 @@ Run in the repository root with the locked Python 3.12 environment and CorelDRAW
 | [curves.json](curves.json) | CLI | Curve corners, node insertion, reversal and boundary copy / скругление углов, вставка узла, разворот и внешний контур |
 | [layout_tools.json](layout_tools.json) | CLI | Polygon, rotation center, step-and-repeat, grid boxes, connector and dimension / полигон, центр вращения, размножение, сетка, соединитель и размер |
 | [typography.json](typography.json) | CLI | Paragraph range styling, spacing, vertical alignment, drop cap and bullets / диапазон текста, интервалы, выравнивание рамки, буквица и маркеры |
+| [color_effects.json](color_effects.json) | CLI | Spot color, live contour effect, fountain transparency and CMYK bitmap conversion / плашечный цвет, живой контур, градиентная прозрачность и перевод растра в CMYK |
 | [prepress_demo.py](prepress_demo.py) `sort` | MCP stdio | Four named Cyrillic groups sorted in two columns, native CDR and PNG |
 | [prepress_demo.py](prepress_demo.py) `impose` | MCP stdio | Three pages on a new 108 × 108 mm sheet, ordered slots, 90° rotation, empty slot, CDR and PDF |
 

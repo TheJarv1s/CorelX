@@ -9,9 +9,16 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.9.0 exposes 114 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.0 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 1.0.0
+
+- Stable `1.0.0` release adding eight color, bitmap, and live-effect operations, bringing the catalog to **122 operations (18 read / 104 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `set_spot_color`, `set_fountain_transparency`, `adjust_color_tone`, `resample_bitmap`, `convert_bitmap_mode`, `trace_bitmap_copy`, `create_contour_effect`, and `set_lens_effect`.
+- `Service.check_template` now accepts saved CDR templates containing live contour groups (`kind=13`) and drop shadow groups (`kind=16`).
+- Verified CorelDRAW v26.2 COM notes: `set_spot_color` `by_name` mode expects a CorelDRAW palette GUID (`PaletteIdentifier`, e.g. `fc6ccd74-10a8-4152-8901-a51facb47785` for PANTONE Coated) rather than a display name; `create_contour_effect` in `to_center` mode calculates steps automatically from geometry and `offset_mm` (ignoring the passed `steps`); `set_fountain_transparency` reapplies `MergeMode` and `AppliedTo` after creation; and `resample_bitmap` preserves physical page bounds when only pixel dimensions are provided.
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [color and effects example](examples/color_effects.json).
 
 ## What's new in 0.9.0
 
@@ -117,7 +124,8 @@ flowchart LR
 | Layout | Pages, layers, guides, groups, alignment, transforms and object order |
 | Type | Linked frames, frame columns, text on path, artistic/paragraph conversion, character-range styling, paragraph spacing and indents, vertical alignment, OpenType features, bullets, drop caps, font settings and overflow checks |
 | Illustration | Bézier paths, handle and node editing, corner rounding, node reduction, overlap cleanup, boundary curves, Boolean geometry, symbols, blends and editable envelopes |
-| Appearance | Fills, gradients, outlines, transparency, shadows and overprint controls |
+| Appearance | Fills, spot/palette/registration colors, gradients, outlines, uniform and fountain transparency, tone adjustments (BCI, HSL, Color Balance, Gamma), shadows, live contours, live lenses and overprint controls |
+| Bitmaps | Embedded bitmap resampling (pixel dimensions and DPI within 16 MP), color-mode conversion (Grayscale, RGB, CMYK, Lab), PowerTRACE vectorization, rasterization and pixel effects |
 | Production | Allowlisted assets and template copies, preflight, CDR/PNG/SVG/PDF output and PDF series |
 
 Use `--list` to discover the catalog and `--schema` to inspect one operation without starting CorelDRAW.
@@ -142,7 +150,7 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
 - For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
-- The adapter is a prototype tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
+- CorelX 1.0.0 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
 
 ## Where to go next
 
