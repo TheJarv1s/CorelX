@@ -10,6 +10,7 @@ Run in the repository root with the locked Python 3.12 environment and CorelDRAW
 | [vector-batch.json](vector-batch.json) | CLI | Sequential individual operations / последовательные операции |
 | [bulk-contours.json](bulk-contours.json) | CLI | A single `create_shapes_batch` call with three vector elements / три вектора одной операцией |
 | [brochure.json](brochure.json) | CLI | Two pages, preflight and series / две страницы, проверка и серия PDF |
+| [curves.json](curves.json) | CLI | Curve corners, node insertion, reversal and boundary copy / скругление углов, вставка узла, разворот и внешний контур |
 | [prepress_demo.py](prepress_demo.py) `sort` | MCP stdio | Four named Cyrillic groups sorted in two columns, native CDR and PNG |
 | [prepress_demo.py](prepress_demo.py) `impose` | MCP stdio | Three pages on a new 108 × 108 mm sheet, ordered slots, 90° rotation, empty slot, CDR and PDF |
 

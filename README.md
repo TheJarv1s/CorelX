@@ -9,9 +9,15 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.6.0 exposes 90 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 0.7.0 exposes 98 operations through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 0.7.0
+
+- Eight curve and laser-cutting operations, bringing the catalog to **98 operations (18 read / 80 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `reverse_curve`, `join_subpaths`, `reduce_nodes_copy`, `remove_overlaps_copy`, `insert_curve_node`, `set_bezier_handles`, `round_curve_corners`, and `create_boundary_copy`.
+- Non-destructive curve cleanup with guardrails: `reduce_nodes_copy` checks geometric deviation against optional `max_deviation_mm`, `remove_overlaps_copy` creates an overlap-free copy, and `create_boundary_copy` always preserves source shapes.
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [curves example](examples/curves.json).
 
 ## What's new in 0.6.0
 
@@ -96,7 +102,7 @@ flowchart LR
 | --- | --- |
 | Layout | Pages, layers, guides, groups, alignment, transforms and object order |
 | Type | Linked frames, frame columns, word formatting, font settings and overflow checks |
-| Illustration | Bézier paths, node editing, Boolean geometry, symbols, blends and editable envelopes |
+| Illustration | Bézier paths, handle and node editing, corner rounding, node reduction, overlap cleanup, boundary curves, Boolean geometry, symbols, blends and editable envelopes |
 | Appearance | Fills, gradients, outlines, transparency, shadows and overprint controls |
 | Production | Allowlisted assets and template copies, preflight, CDR/PNG/SVG/PDF output and PDF series |
 
