@@ -109,6 +109,12 @@ corelx-axi
 corelx-mcp --help
 ~~~
 
+Установка навыка `corelx-axi` одной командой через [Skills.sh](https://skills.sh/):
+
+~~~powershell
+npx skills add TheJarv1s/CorelX
+~~~
+
 ## Запуск в PowerShell
 
 Рабочая папка для всех примеров — корень клонированного репозитория. Запускайте команды в интерактивном Windows-сеансе с CorelDRAW под тем же пользователем. Создайте окружение `.venv` для CPython 3.12 с помощью uv.

@@ -54,7 +54,7 @@ Every subcommand supports `--help`. `--version`, `-v` and `-V` print the version
 
 Use `corelx-axi setup --help` to see the supported project-local integrations. Run `corelx-axi setup --target <target>` first for a preview, then add `--confirm` only if you want to install that file. Hooks use a compact read-only workspace context, never activate CorelDRAW or import transcripts, and do not install anything during normal CLI calls. Review/trust them in your agent as required. Setup preserves unrelated existing hook entries and is idempotent. Local configuration may contain a fallback executable path; do not publish personal settings.
 
-Alternatively, install the on-demand skill with `corelx-axi setup --target skill --confirm` once the CLI is installed. It can also be found in [.agents/skills/corelx-axi/SKILL.md](../.agents/skills/corelx-axi/SKILL.md). The skill and home guidance share one source; CI checks the committed skill for drift. You only need one discovery mechanism.
+Alternatively, install the on-demand skill with `corelx-axi setup --target skill --confirm` once the CLI is installed, or via [Skills.sh](https://skills.sh/) with `npx skills add TheJarv1s/CorelX`. It can also be found in [.agents/skills/corelx-axi/SKILL.md](../.agents/skills/corelx-axi/SKILL.md). The skill and home guidance share one source; CI checks the committed skill for drift. You only need one discovery mechanism.
 
 ## AXI design checklist
 

@@ -119,6 +119,12 @@ corelx-axi
 corelx-mcp --help
 ```
 
+Install the `corelx-axi` skill directly via [Skills.sh](https://skills.sh/):
+
+```powershell
+npx skills add TheJarv1s/CorelX
+```
+
 ## Try it on Windows
 
 From the repository root, install the locked dependencies with uv and Python 3.12. List the available operations without starting CorelDRAW.

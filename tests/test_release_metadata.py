@@ -1,12 +1,17 @@
-"""Offline tests for PyPI and MCP Registry release metadata."""
+"""Offline tests for PyPI, MCP Registry, and Glama release metadata."""
 import json
 import re
 import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from corelx.catalog import catalog
 from corelx.config import parser as corelx_parser
+from corelx.draw import Draw
+from corelx.model import Fault
+from corelx.service import Service
+from corelx.worker import Apartment, Worker
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_NAME = "io.github.TheJarv1s/corelx"
@@ -98,6 +103,28 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertFalse(args.discard_tests)
         self.assertIsNone(args.cdr_file)
         self.assertEqual(len(catalog()), 122)
+
+    def test_glama_json_structure(self):
+        glama_path = ROOT / "glama.json"
+        self.assertTrue(glama_path.is_file(), "glama.json must exist at repository root")
+        data = json.loads(glama_path.read_text(encoding="utf-8"))
+        self.assertEqual(data.get("$schema"), "https://glama.ai/mcp/schemas/server.json")
+        self.assertEqual(data.get("maintainers"), ["TheJarv1s"])
+
+    def test_non_windows_worker_and_draw_fail_gracefully_for_tool_inspection(self):
+        with patch("corelx.worker.sys.platform", "linux"), patch("corelx.draw.sys.platform", "linux"):
+            with Apartment() as sta:
+                sta.pump()
+            with self.assertRaises(Fault) as ctx:
+                Draw("attach")
+            self.assertEqual(ctx.exception.code, "PLATFORM")
+            worker = Worker(lambda: Service(write=False, activate=False), Apartment)
+            try:
+                result = worker.call("health", {})
+            finally:
+                worker.close(wait=True)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["error"]["code"], "PLATFORM")
 
 
 if __name__ == "__main__":

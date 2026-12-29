@@ -1,5 +1,6 @@
 import gc
 import logging
+import sys
 from concurrent.futures import Future, TimeoutError
 from queue import Empty, Full, Queue
 from threading import Lock, Thread
@@ -14,17 +15,25 @@ from .service import Service
 
 class Apartment:
     def __enter__(self):
-        import pythoncom
+        self.com = None
+        if sys.platform != "win32":
+            return self
+        try:
+            import pythoncom
+        except ModuleNotFoundError:
+            return self
         self.com = pythoncom
         self.com.CoInitializeEx(self.com.COINIT_APARTMENTTHREADED)
         return self
 
     def pump(self):
-        self.com.PumpWaitingMessages()
+        if self.com is not None:
+            self.com.PumpWaitingMessages()
 
     def __exit__(self, *_):
         gc.collect()
-        self.com.CoUninitialize()
+        if self.com is not None:
+            self.com.CoUninitialize()
 
 
 class Ticket(Future):
