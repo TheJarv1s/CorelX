@@ -1,17 +1,21 @@
 # CorelX
 
 [![Offline tests on main](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/TheJarv1s/CorelX/actions/workflows/tests.yml?query=branch%3Amain)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
-[![MIT License](https://img.shields.io/badge/License-MIT-218739)](LICENSE)
-[![Tested with CorelDRAW 26.2.0.170](https://img.shields.io/badge/CorelDRAW-26.2.0.170-218739)](docs/verification.md)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](https://github.com/TheJarv1s/CorelX/blob/main/pyproject.toml)
+[![MIT License](https://img.shields.io/badge/License-MIT-218739)](https://github.com/TheJarv1s/CorelX/blob/main/LICENSE)
+[![Tested with CorelDRAW 26.2.0.170](https://img.shields.io/badge/CorelDRAW-26.2.0.170-218739)](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md)
 
-**English** · [Русский](README.ru.md)
+**English** · [Русский](https://github.com/TheJarv1s/CorelX/blob/main/README.ru.md)
 
-![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
+![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](https://raw.githubusercontent.com/TheJarv1s/CorelX/main/docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.1 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. Live automation requires **Windows + CorelDRAW 2025 (v26.2)** and Python 3.12 running in the same interactive Windows session as CorelDRAW via the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.2 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. Live automation requires **Windows + CorelDRAW 2025 (v26.2)** and Python 3.12 running in the same interactive Windows session as CorelDRAW via the official v26 COM API.
 
-See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+See [batch verification](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 1.0.2
+
+- Use absolute GitHub URLs for the cover image, Russian README link, badges, and documentation links in `README.md` so the PyPI project page renders the artwork and links cleanly.
 
 ## What's new in 1.0.1
 
@@ -23,27 +27,27 @@ See [batch verification](docs/verification.md#batch-performance) for the 1,695-s
 - Stable `1.0.0` release adding eight color, bitmap, and live-effect operations, bringing the catalog to **122 operations (18 read / 104 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `set_spot_color`, `set_fountain_transparency`, `adjust_color_tone`, `resample_bitmap`, `convert_bitmap_mode`, `trace_bitmap_copy`, `create_contour_effect`, and `set_lens_effect`.
 - `Service.check_template` now accepts saved CDR templates containing live contour groups (`kind=13`) and drop shadow groups (`kind=16`).
 - Verified CorelDRAW v26.2 COM notes: `set_spot_color` `by_name` mode expects a CorelDRAW palette GUID (`PaletteIdentifier`, e.g. `fc6ccd74-10a8-4152-8901-a51facb47785` for PANTONE Coated) rather than a display name; `create_contour_effect` in `to_center` mode calculates steps automatically from geometry and `offset_mm` (ignoring the passed `steps`); `set_fountain_transparency` reapplies `MergeMode` and `AppliedTo` after creation; and `resample_bitmap` preserves physical page bounds when only pixel dimensions are provided.
-- Live-verified on CorelDRAW 26.2.0.170 with a runnable [color and effects example](examples/color_effects.json).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [color and effects example](https://github.com/TheJarv1s/CorelX/blob/main/examples/color_effects.json).
 
 ## What's new in 0.9.0
 
 - Eight text and typography operations, bringing the catalog to **114 operations (18 read / 96 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `fit_text_to_path`, `convert_text_kind`, `format_text_range`, `set_paragraph_spacing`, `set_text_frame_alignment`, `set_opentype_features`, `set_bullets`, and `set_drop_cap`.
 - Merge Windows `SYMBOL_CHARSET` font families into `installed_fonts()` so symbol fonts omitted by CorelDRAW v26.2 `App.FontList` are recognized by `list_fonts` and text operations.
 - Verified CorelDRAW v26.2 COM notes: `set_opentype_features` validates tags globally via `App.GetSupportedOpenTypeFeatures()` without per-font GSUB checks; `set_bullets` defaults to the target text font when `font` is omitted and sets `BulletHangingIndent` explicitly.
-- Live-verified on CorelDRAW 26.2.0.170 with a runnable [typography example](examples/typography.json).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [typography example](https://github.com/TheJarv1s/CorelX/blob/main/examples/typography.json).
 
 ## What's new in 0.8.0
 
 - Eight geometry, dimensioning, connector, and layout operations, bringing the catalog to **106 operations (18 read / 88 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `create_polygon`, `create_spiral`, `create_grid_boxes`, `create_dimension`, `create_connector`, `repeat_shapes`, `set_rotation_center`, and `create_angled_guide`.
 - Known CorelDRAW v26.2 COM limitation on `create_dimension`: formatting parameters (`prefix`, `suffix`, `precision`, `show_units`, `boxed_text`) are ignored by v26.2 COM and fall back to document defaults.
 - Clearer `COM_UNAVAILABLE` hint in `corelx-axi` suggesting `--activate` (for example `corelx-axi health --activate`) while keeping attach-only as the default.
-- Live-verified on CorelDRAW 26.2.0.170 with a runnable [layout tools example](examples/layout_tools.json).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [layout tools example](https://github.com/TheJarv1s/CorelX/blob/main/examples/layout_tools.json).
 
 ## What's new in 0.7.0
 
 - Eight curve and laser-cutting operations, bringing the catalog to **98 operations (18 read / 80 write)** across AXI CLI, MCP, JSON CLI and loopback REST: `reverse_curve`, `join_subpaths`, `reduce_nodes_copy`, `remove_overlaps_copy`, `insert_curve_node`, `set_bezier_handles`, `round_curve_corners`, and `create_boundary_copy`.
 - Non-destructive curve cleanup with guardrails: `reduce_nodes_copy` checks geometric deviation against optional `max_deviation_mm`, `remove_overlaps_copy` creates an overlap-free copy, and `create_boundary_copy` always preserves source shapes.
-- Live-verified on CorelDRAW 26.2.0.170 with a runnable [curves example](examples/curves.json).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [curves example](https://github.com/TheJarv1s/CorelX/blob/main/examples/curves.json).
 
 ## What's new in 0.6.0
 
@@ -59,7 +63,7 @@ uv run --no-sync corelx-axi batch --input examples/geometry.json
 uv run --no-sync corelx-axi batch --input examples/geometry.json --confirm --request-id geometry-001
 ```
 
-See the [AXI CLI guide](docs/axi-cli.md) for standalone installation, command examples, safety, and reproducible verification.
+See the [AXI CLI guide](https://github.com/TheJarv1s/CorelX/blob/main/docs/axi-cli.md) for standalone installation, command examples, safety, and reproducible verification.
 
 ## What's new in 0.5.0
 
@@ -68,7 +72,7 @@ See the [AXI CLI guide](docs/axi-cli.md) for standalone installation, command ex
 - Grid imposition accepts opt-in symmetric bleed allowances and supported locked-content PowerClips. Detailed preflight reports individual trim/bleed crossings and excludes hidden or non-printable local layers.
 - Corrected stacking order across copied objects and layers, automatic page-name renumbering, local page extent calculation, and switching between owned documents after imposition.
 - **119 offline tests, 90/90 live MCP operation coverage**, plus independent CDR readback, targeted PNG/Z-order regression checks and CLI/REST verification.
-- See [operation contracts and limitations](docs/roadmap-19.md) and [verification](docs/verification.md#corelx-050-verification).
+- See [operation contracts and limitations](https://github.com/TheJarv1s/CorelX/blob/main/docs/roadmap-19.md) and [verification](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md#corelx-050-verification).
 
 ### Previously in 0.4.0
 
@@ -77,7 +81,7 @@ See the [AXI CLI guide](docs/axi-cli.md) for standalone installation, command ex
 - Faster verified saving: median Raspberry Pi sheet save/reopen **60.080 → 6.634 s (89% less time)** across five before/after MCP sessions; median end-to-end cycle 371.157 → 118.313 s.
 - **83 offline tests and all 74 MCP operations verified** on CorelDRAW 26.2.0.170; eight real source drawings unchanged.
 
-Known limits in 0.4.0: default grid imposition rejects unsupported content such as PowerClip and objects beyond the trim area; 0.5.0 extends this with explicit opt-in allowances; missing fonts require explicit temporary substitution and can change rendering. PDF proofs are not production-approved without the print provider's acceptance. See [measurements and limitations](docs/verification.md#verified-save-performance-040).
+Known limits in 0.4.0: default grid imposition rejects unsupported content such as PowerClip and objects beyond the trim area; 0.5.0 extends this with explicit opt-in allowances; missing fonts require explicit temporary substitution and can change rendering. PDF proofs are not production-approved without the print provider's acceptance. See [measurements and limitations](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md#verified-save-performance-040).
 
 ### One brief, four files
 
@@ -89,7 +93,7 @@ The **PRISM** integration test produced a 150 × 90 mm proof through 20 successf
 | A soft shadow and a trapezoid | The CDR retained the editable shadow and envelope. Changing each effect in a copy changed the rendered result. |
 | An editable master and three proofs | CDR, PDF, SVG and PNG. Rendering the saved CDR reproduced every RGB pixel of the 850 × 510 PNG. |
 
-See the [verification record](docs/verification.md#what-was-measured-in-prism).
+See the [verification record](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md#what-was-measured-in-prism).
 
 ## Install from PyPI (Windows + CorelDRAW 2025 v26.2)
 
@@ -146,7 +150,7 @@ After installing from PyPI (or directly via `uvx` without cloning), add CorelX a
 }
 ```
 
-From a local checkout, copy the settings from the [MCP stdio JSON](examples/clients/mcp.json) or adapt the [client configuration examples](examples/clients) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
+From a local checkout, copy the settings from the [MCP stdio JSON](https://github.com/TheJarv1s/CorelX/blob/main/examples/clients/mcp.json) or adapt the [client configuration examples](https://github.com/TheJarv1s/CorelX/tree/main/examples/clients) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
 
 > Make a 120 × 80 mm ticket in a new document. Put ORBIT DAY above a blue rectangle, keep the title editable, and give me the CDR, a 144 DPI PNG and a single-page proof PDF.
 
@@ -184,7 +188,7 @@ Start the local MCP server with `--allow-test-write` and `--cdr-file C:/path/to/
 - `sort_named_groups` sorts the named top-level groups on a layer into rows, keeping their members and sizes. It uses object names and supports Cyrillic, including Ё after Е.
 - `impose_grid` places source pages at 100% in a new editable document. Supply sheet dimensions, margins, gaps and ordered slots. Slots can be empty, repeated or rotated. Optional `bleed_mm` reserves symmetric allowance (does not generate missing artwork) and `allow_powerclips:true` permits supported locked-content PowerClips. Export the returned document with `save_as` and `publish_pdf`.
 
-See the [request examples and scope](API-V26.md#готовые-cdr-сортировка-и-спуск-по-сетке).
+See the [request examples and scope](https://github.com/TheJarv1s/CorelX/blob/main/API-V26.md#готовые-cdr-сортировка-и-спуск-по-сетке).
 
 ## Operating boundaries
 
@@ -192,10 +196,10 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
 - For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
-- CorelX 1.0.1 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
+- CorelX 1.0.2 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
 
 ## Where to go next
 
-[AXI CLI guide](docs/axi-cli.md) · [Changelog](CHANGELOG.md) · [Prepress tools](docs/roadmap-19.md) · [API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
+[AXI CLI guide](https://github.com/TheJarv1s/CorelX/blob/main/docs/axi-cli.md) · [Changelog](https://github.com/TheJarv1s/CorelX/blob/main/CHANGELOG.md) · [Prepress tools](https://github.com/TheJarv1s/CorelX/blob/main/docs/roadmap-19.md) · [API v26 coverage and limits (RU)](https://github.com/TheJarv1s/CorelX/blob/main/API-V26.md) · [HTTP jobs and retries (RU)](https://github.com/TheJarv1s/CorelX/blob/main/HTTP.md) · [Runnable examples: CLI and MCP](https://github.com/TheJarv1s/CorelX/blob/main/examples/README.md) · [Tests and verification](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md)
 
 <!-- mcp-name: io.github.TheJarv1s/corelx -->

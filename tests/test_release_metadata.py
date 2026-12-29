@@ -1,5 +1,6 @@
-"""Offline tests for v1.0.1 PyPI and MCP Registry release metadata."""
+"""Offline tests for PyPI and MCP Registry release metadata."""
 import json
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -54,6 +55,23 @@ class ReleaseMetadataTests(unittest.TestCase):
     def test_readme_contains_mcp_ownership_marker(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn(MCP_MARKER, readme)
+
+    def test_readme_has_no_relative_links_or_images(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        relative = [
+            url
+            for url in re.findall(r"\]\(([^)]+)\)", readme)
+            if not url.startswith(("http://", "https://", "#"))
+        ]
+        self.assertEqual(relative, [], f"Relative URLs break on PyPI: {relative}")
+        self.assertIn(
+            "https://raw.githubusercontent.com/TheJarv1s/CorelX/main/docs/corelx-agent-cover.jpg",
+            readme,
+        )
+        self.assertIn(
+            "https://github.com/TheJarv1s/CorelX/blob/main/README.ru.md",
+            readme,
+        )
 
     def test_pyproject_scripts_preserve_axi_and_expose_mcp(self):
         with (ROOT / "pyproject.toml").open("rb") as f:
