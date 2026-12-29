@@ -194,3 +194,7 @@ HTTP-адаптер поддерживает общий каталог опер�
 ~~~
 
 [Проверка пакетной обработки](docs/verification.md#batch-performance).
+
+## Куда дальше
+
+[Руководство по AXI CLI](docs/axi-cli.md) · [История изменений](CHANGELOG.md) · [Инструменты допечатной подготовки](docs/roadmap-19.md) · [Покрытие и ограничения API v26](API-V26.md) · [HTTP-задания и повторы](HTTP.md) · [Готовые примеры: CLI и MCP](examples/README.md) · [Тесты и проверка](docs/verification.md)
