@@ -3,7 +3,7 @@
   "name": "io.github.TheJarv1s/corelx",
   "title": "CorelX",
   "description": "CorelDRAW 2025 (v26) local automation MCP server for Windows with 122 vector and prepress tools.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "repository": {
     "url": "https://github.com/TheJarv1s/CorelX",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "corelx",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

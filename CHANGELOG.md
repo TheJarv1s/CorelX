@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.2] - 2026-12-29
+
+- Convert all relative links and the cover image in `README.md` to absolute GitHub URLs so PyPI renders the cover image, Russian documentation link (`README.ru.md`), badges, and documentation links without 404s.
+- Add an offline regression test ensuring `README.md` contains no relative links or image paths.
+
 ## [1.0.1] - 2026-12-29
 
 - Add PyPI package metadata (`authors`, `classifiers`, `keywords`, `[project.urls]`) and additive STDIO MCP console scripts (`corelx`, `corelx-mcp`) alongside `corelx-axi` with zero breaking changes to the 122-operation catalog or AXI CLI contracts.
