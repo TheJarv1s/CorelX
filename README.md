@@ -126,6 +126,13 @@ Install the `corelx-axi` skill directly via [Skills.sh](https://skills.sh/):
 npx skills add TheJarv1s/CorelX
 ```
 
+Or install the MCP server and skill together in Claude Code:
+
+```text
+/plugin marketplace add TheJarv1s/CorelX
+/plugin install corelx@corelx
+```
+
 ## Try it on Windows
 
 From the repository root, install the locked dependencies with uv and Python 3.12. List the available operations without starting CorelDRAW.

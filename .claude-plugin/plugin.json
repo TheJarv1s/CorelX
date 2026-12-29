@@ -1,0 +1,20 @@
+{
+  "name": "corelx",
+  "description": "Local CorelDRAW 2025 (v26.2) automation for Windows exposing 122 vector, typography, layout, prepress, and PDF tools over MCP plus the corelx-axi CLI skill.",
+  "version": "1.0.2",
+  "author": {
+    "name": "TheJarv1s",
+    "url": "https://github.com/TheJarv1s"
+  },
+  "homepage": "https://github.com/TheJarv1s/CorelX",
+  "repository": "https://github.com/TheJarv1s/CorelX",
+  "license": "MIT",
+  "keywords": ["coreldraw", "mcp", "axi", "vector", "prepress", "windows"],
+  "skills": "./.agents/skills",
+  "mcpServers": {
+    "corelx": {
+      "command": "uvx",
+      "args": ["corelx"]
+    }
+  }
+}

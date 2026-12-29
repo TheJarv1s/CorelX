@@ -116,6 +116,13 @@ corelx-mcp --help
 npx skills add TheJarv1s/CorelX
 ~~~
 
+Либо установка плагина (MCP-сервер + навык) в Claude Code:
+
+~~~text
+/plugin marketplace add TheJarv1s/CorelX
+/plugin install corelx@corelx
+~~~
+
 ## Запуск в PowerShell
 
 Рабочая папка для всех примеров — корень клонированного репозитория. Запускайте команды в интерактивном Windows-сеансе с CorelDRAW под тем же пользователем. Создайте окружение `.venv` для CPython 3.12 с помощью uv.
