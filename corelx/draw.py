@@ -2,6 +2,7 @@
 from math import isclose
 from hashlib import sha256
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -81,11 +82,16 @@ def check_size(actual, expected, tolerance=0.02):
 
 class Draw:
     def __init__(self, mode):
-        import pythoncom
-        import win32api
-        import win32event
-        import winerror
-        from win32com.client import dynamic
+        if sys.platform != "win32":
+            raise Fault("PLATFORM", "Live CorelDRAW automation requires Windows with CorelDRAW 2025 (v26.2).")
+        try:
+            import pythoncom
+            import win32api
+            import win32event
+            import winerror
+            from win32com.client import dynamic
+        except ModuleNotFoundError:
+            raise Fault("PLATFORM", "Live CorelDRAW automation requires Windows with pywin32 installed.") from None
         self.created = []
         # Object existence is the lease. Windows drops the handle on process exit.
         self.lease = win32event.CreateMutex(None, False, r"Local\CorelX.V26.ComOwner")
