@@ -1,14 +1,33 @@
 [project]
 name = "corelx"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local CorelDRAW automation CLI with AXI, MCP and REST interfaces"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "TheJarv1s" }]
 requires-python = ">=3.12,<3.13"
+keywords = ["coreldraw", "mcp", "axi", "automation", "vector", "cdr", "com", "windows"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics :: Editors :: Vector-Based",
+]
 dependencies = ["mcp==1.30.0", "pydantic==2.14.4", "pywin32==312; sys_platform == 'win32'", "pillow==13.0.0", "pypdf==7.4.2", "starlette==1.11.2", "uvicorn==0.58.0", "toon-format==1.2.0"]
 
+[project.urls]
+Homepage = "https://github.com/TheJarv1s/CorelX"
+Repository = "https://github.com/TheJarv1s/CorelX"
+Issues = "https://github.com/TheJarv1s/CorelX/issues"
+Changelog = "https://github.com/TheJarv1s/CorelX/blob/main/CHANGELOG.md"
+
 [project.scripts]
+corelx = "corelx.mcp_server:main"
+corelx-mcp = "corelx.mcp_server:main"
 corelx-axi = "corelx.axi:main"
 
 [build-system]

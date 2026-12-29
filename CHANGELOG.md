@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1] - 2026-12-29
+
+- Add PyPI package metadata (`authors`, `classifiers`, `keywords`, `[project.urls]`) and additive STDIO MCP console scripts (`corelx`, `corelx-mcp`) alongside `corelx-axi` with zero breaking changes to the 122-operation catalog or AXI CLI contracts.
+- Add official MCP Registry manifest (`server.json` for `io.github.TheJarv1s/corelx`), PyPI ownership verification marker in `README.md`, and offline unit tests validating release metadata.
+- Add GitHub Actions OIDC release workflow (`.github/workflows/publish.yml`) for verification, wheel/sdist build, PyPI Trusted Publishing, and MCP Registry publishing on `v*` tags.
+- Update `README.md` and `README.ru.md` with Windows + CorelDRAW 2025 (v26.2) requirements and PyPI / `uvx` installation and launch instructions.
+
 ## [1.0.0] - 2026-12-29
 
 - Add 8 color, bitmap, and live-effect operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to 122 operations (18 read / 104 write): `set_spot_color`, `set_fountain_transparency`, `adjust_color_tone`, `resample_bitmap`, `convert_bitmap_mode`, `trace_bitmap_copy`, `create_contour_effect`, and `set_lens_effect`.

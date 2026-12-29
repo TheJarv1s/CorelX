@@ -1,0 +1,195 @@
+name: Publish CorelX
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    name: Verify and build distributions
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install uv
+
+      - name: Sync locked environment
+        run: uv sync --locked --python 3.12
+
+      - name: Verify version consistency across tag, pyproject.toml, and server.json
+        shell: pwsh
+        env:
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          @'
+          import json, os, tomllib
+          from pathlib import Path
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          pkg_version = pyproject["project"]["version"]
+          server = json.loads(Path("server.json").read_text(encoding="utf-8"))
+
+          assert server["version"] == pkg_version, f"server.json version {server['version']} != {pkg_version}"
+          assert server["packages"][0]["version"] == pkg_version, f"server.json package version {server['packages'][0]['version']} != {pkg_version}"
+
+          ref = os.environ.get("GITHUB_REF", "")
+          if ref.startswith("refs/tags/v"):
+              tag_version = ref.removeprefix("refs/tags/v")
+              assert tag_version == pkg_version, f"git tag v{tag_version} != pyproject.toml version {pkg_version}"
+
+          print(f"Verified version {pkg_version} (ref={ref})")
+          '@ | uv run --no-sync python -B -
+
+      - name: Run offline unit tests
+        run: uv run --no-sync python -B -m unittest discover -s tests -q
+
+      - name: Check generated AXI skill
+        run: uv run --no-sync python -B scripts/generate_axi_skill.py --check
+
+      - name: Check corelx-axi version
+        run: uv run --no-sync corelx-axi --version
+
+      - name: Build wheel and sdist
+        run: uv build --out-dir dist
+
+      - name: Verify MCP ownership marker in wheel METADATA
+        shell: pwsh
+        run: |
+          @'
+          import tomllib, zipfile
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          wheel = Path("dist") / f"corelx-{version}-py3-none-any.whl"
+          assert wheel.is_file(), f"Expected wheel not found: {wheel}"
+          with zipfile.ZipFile(wheel) as zf:
+              metadata_path = f"corelx-{version}.dist-info/METADATA"
+              metadata = zf.read(metadata_path).decode("utf-8")
+          marker = "mcp-name: io.github.TheJarv1s/corelx"
+          assert marker in metadata, f"Missing {marker!r} in {metadata_path}"
+          print(f"Verified {marker!r} in {wheel.name}:{metadata_path}")
+          '@ | uv run --no-sync python -B -
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: verify-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish distributions to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  publish-mcp-registry:
+    name: Publish to MCP Registry
+    needs: publish-pypi
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.48
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Wait for package version on PyPI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          version = json.loads(Path("server.json").read_text(encoding="utf-8"))["version"]
+          url = "https://pypi.org/pypi/corelx/json"
+          deadline = time.monotonic() + 180
+          attempt = 0
+
+          while True:
+              attempt += 1
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "CorelX-Release-Workflow"})
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      data = json.loads(resp.read().decode("utf-8"))
+                  files = data.get("releases", {}).get(version) or []
+                  if files:
+                      print(f"Found corelx=={version} on PyPI ({len(files)} file(s)) on attempt {attempt}.")
+                      break
+                  print(f"Attempt {attempt}: corelx=={version} not yet listed on PyPI.")
+              except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                  print(f"Attempt {attempt}: transient PyPI query error: {exc}")
+              if time.monotonic() >= deadline:
+                  raise SystemExit(f"Timed out waiting for corelx=={version} at {url}")
+              time.sleep(5)
+          PY
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "${archive}" "${base_url}/${archive}"
+          curl --fail --location --silent --show-error --output "${archive}.sigstore.json" "${base_url}/${archive}.sigstore.json"
+          cosign verify-blob \
+            --bundle "${archive}.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${archive}"
+          tar xzf "${archive}" mcp-publisher
+          rm -f "${archive}" "${archive}.sigstore.json"
+
+      - name: Validate server.json
+        shell: bash
+        run: ./mcp-publisher validate server.json
+
+      - name: Login to MCP Registry via GitHub OIDC
+        shell: bash
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish to MCP Registry
+        shell: bash
+        run: ./mcp-publisher publish

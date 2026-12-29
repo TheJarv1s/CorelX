@@ -9,9 +9,14 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.0 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. It runs in the same Windows session as CorelDRAW and uses the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.1 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. Live automation requires **Windows + CorelDRAW 2025 (v26.2)** and Python 3.12 running in the same interactive Windows session as CorelDRAW via the official v26 COM API.
 
 See [batch verification](docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 1.0.1
+
+- PyPI distribution metadata (`authors`, `classifiers`, `keywords`, `[project.urls]`) and additive STDIO MCP entry points (`corelx` and `corelx-mcp`) alongside `corelx-axi`, keeping the 122-operation catalog and all `corelx-axi` contracts unchanged.
+- Official MCP Registry manifest (`server.json` for `io.github.TheJarv1s/corelx`) and automated OIDC release workflow for PyPI and the MCP Registry.
 
 ## What's new in 1.0.0
 
@@ -86,6 +91,30 @@ The **PRISM** integration test produced a 150 × 90 mm proof through 20 successf
 
 See the [verification record](docs/verification.md#what-was-measured-in-prism).
 
+## Install from PyPI (Windows + CorelDRAW 2025 v26.2)
+
+Live automation requires **Windows**, **CorelDRAW 2025 (v26.2)**, and **Python 3.12** in the same interactive desktop session. Offline catalog discovery, schema inspection, and `corelx-axi batch` dry-run previews do not start CorelDRAW.
+
+Run the STDIO MCP server directly in safe read-only mode via `uvx`:
+
+```powershell
+uvx corelx
+uvx corelx --activate
+uvx corelx --activate --allow-test-write --discard-tests
+```
+
+Install the standalone CLI executables (`corelx-axi`, `corelx-mcp`, `corelx`) from PyPI:
+
+```powershell
+uv tool install --python 3.12 corelx
+# or
+pip install corelx
+
+corelx-axi --version
+corelx-axi
+corelx-mcp --help
+```
+
 ## Try it on Windows
 
 From the repository root, install the locked dependencies with uv and Python 3.12. List the available operations without starting CorelDRAW.
@@ -104,7 +133,20 @@ For a live proof, run these commands in the interactive desktop session with Cor
 
 ## Connect an agent
 
-Copy the settings from the [MCP stdio JSON](examples/clients/mcp.json) or adapt the [client configuration examples](examples/clients) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
+After installing from PyPI (or directly via `uvx` without cloning), add CorelX as a local STDIO MCP server in your client configuration (read-only by default; append `--allow-test-write` to enable writes in newly created scratch documents):
+
+```json
+{
+  "mcpServers": {
+    "corelx": {
+      "command": "uvx",
+      "args": ["corelx", "--activate"]
+    }
+  }
+}
+```
+
+From a local checkout, copy the settings from the [MCP stdio JSON](examples/clients/mcp.json) or adapt the [client configuration examples](examples/clients) into your client's local configuration. Replace **C:/path/to/CorelX** with the absolute path to this checkout. The default configuration permits reads. To create a proof, append `--allow-test-write` to the server's arguments, restart the connection and try this brief:
 
 > Make a 120 × 80 mm ticket in a new document. Put ORBIT DAY above a blue rectangle, keep the title editable, and give me the CDR, a 144 DPI PNG and a single-page proof PDF.
 
@@ -150,8 +192,10 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
 - For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
-- CorelX 1.0.0 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
+- CorelX 1.0.1 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
 
 ## Where to go next
 
 [AXI CLI guide](docs/axi-cli.md) · [Changelog](CHANGELOG.md) · [Prepress tools](docs/roadmap-19.md) · [API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
+
+<!-- mcp-name: io.github.TheJarv1s/corelx -->
