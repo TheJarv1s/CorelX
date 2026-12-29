@@ -4,6 +4,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml)
 [![Лицензия MIT](https://img.shields.io/badge/License-MIT-218739)](LICENSE)
 [![Проверено в CorelDRAW 26.2.0.170](https://img.shields.io/badge/CorelDRAW-26.2.0.170-218739)](docs/verification.md)
+[![Glama MCP Server](https://glama.ai/mcp/servers/TheJarv1s/CorelX/badges/score.svg)](https://glama.ai/mcp/servers/TheJarv1s/CorelX)
 
 [English](README.md) · **Русский**
 
@@ -184,6 +185,8 @@ JSON-ответ содержит абсолютные пути в `test-output/r
   }
 }
 ~~~
+
+Карточка CorelX в каталоге [Glama](https://glama.ai/mcp/servers/TheJarv1s/CorelX) позволяет просмотреть все 122 проиндексированных инструмента, схемы параметров, оценку качества и проверить сервер через [MCP Inspector](https://glama.ai/mcp/inspector).
 
 Из локального клона сервер использует локальный stdio. Клиент запускает абсолютный путь к `.venv\Scripts\python.exe` с аргументами `C:/path/to/CorelX/serve.py` и `--activate`. Такой вариант работает и из другого текущего каталога. Для управляемого теста записи добавьте `--allow-test-write` и при необходимости `--discard-tests` в аргументы **процесса сервера**.
 

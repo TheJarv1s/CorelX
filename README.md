@@ -4,6 +4,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](https://github.com/TheJarv1s/CorelX/blob/main/pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-218739)](https://github.com/TheJarv1s/CorelX/blob/main/LICENSE)
 [![Tested with CorelDRAW 26.2.0.170](https://img.shields.io/badge/CorelDRAW-26.2.0.170-218739)](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md)
+[![Glama MCP Server](https://glama.ai/mcp/servers/TheJarv1s/CorelX/badges/score.svg)](https://glama.ai/mcp/servers/TheJarv1s/CorelX)
 
 **English** · [Русский](https://github.com/TheJarv1s/CorelX/blob/main/README.ru.md)
 
@@ -168,6 +169,15 @@ flowchart LR
     S --> W["One Windows STA worker"]
     W --> D["CorelDRAW · v26 COM"]
 ```
+
+### Glama MCP Directory
+
+CorelX is listed on [Glama](https://glama.ai/mcp/servers/TheJarv1s/CorelX), where you can:
+
+- browse all 122 indexed tools, their JSON schemas, and the server's quality score
+- inspect the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
+
+[![CorelX MCP server on Glama](https://glama.ai/mcp/servers/TheJarv1s/CorelX/badges/card.svg)](https://glama.ai/mcp/servers/TheJarv1s/CorelX)
 
 ## What you can automate
 
