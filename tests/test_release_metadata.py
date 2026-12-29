@@ -111,6 +111,24 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertEqual(data.get("$schema"), "https://glama.ai/mcp/schemas/server.json")
         self.assertEqual(data.get("maintainers"), ["TheJarv1s"])
 
+    def test_claude_plugin_and_marketplace_manifests(self):
+        with (ROOT / "pyproject.toml").open("rb") as f:
+            pkg_version = tomllib.load(f)["project"]["version"]
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        marketplace = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(plugin.get("name"), "corelx")
+        self.assertEqual(plugin.get("version"), pkg_version)
+        self.assertEqual(plugin.get("mcpServers"), {"corelx": {"command": "uvx", "args": ["corelx"]}})
+        self.assertTrue((ROOT / plugin["skills"]).is_dir())
+
+        self.assertEqual(marketplace.get("name"), "corelx")
+        self.assertEqual(len(marketplace.get("plugins", [])), 1)
+        entry = marketplace["plugins"][0]
+        self.assertEqual(entry.get("name"), "corelx")
+        self.assertEqual(entry.get("version"), pkg_version)
+        self.assertEqual(entry.get("source"), "./")
+
     def test_non_windows_worker_and_draw_fail_gracefully_for_tool_inspection(self):
         with patch("corelx.worker.sys.platform", "linux"), patch("corelx.draw.sys.platform", "linux"):
             with Apartment() as sta:
