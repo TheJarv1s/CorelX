@@ -154,4 +154,4 @@ See the [request examples and scope](API-V26.md#готовые-cdr-сортир�
 
 ## Where to go next
 
-[0.5.0 prepress tools](docs/roadmap-19.md) · [API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
+[AXI CLI guide](docs/axi-cli.md) · [Changelog](CHANGELOG.md) · [Prepress tools](docs/roadmap-19.md) · [API v26 coverage and limits (RU)](API-V26.md) · [HTTP jobs and retries (RU)](HTTP.md) · [Runnable examples: CLI and MCP](examples/README.md) · [Tests and verification](docs/verification.md)
