@@ -20,7 +20,7 @@
 
 - Девятнадцать нативных операций CorelDRAW v26 в AXI CLI, MCP, JSON CLI и REST — всего **141 операция (21 на чтение / 120 на запись)**: `convert_colors`, `list_arrowheads`, `diff_page`, `delete_shape`, `delete_layer`, `delete_page`, `delete_guides`, `set_locked`, `select_shapes`, `zoom_view`, `replace_text` (с сохранением inline-форматирования через `IVGText.Replace`), `copy_to_page`, `set_outline_arrow`, `copy_properties`, `place_text_inside`, `clone_shape`, `extrude_shape`, `distort_shape` и `clear_effect`.
 - Улучшения надёжности и скорости: отмена запроса в очереди при таймауте больше не останавливает живой STA-воркер; быстрое перечисление системных шрифтов через Windows GDI (~10 мс) с отложенным fallback на COM `App.FontList`; повтор transient COM busy ошибок только для read-only проверок `guard()`/`baseline()`; поддержка живых extrude-групп (`kind=11`) в `Service.check_template`.
-- Проверено на живом CorelDRAW 26.2.0.170; добавлен пакетный пример [examples/object_ops.json](examples/object_ops.json).
+- Проверено на живом CorelDRAW 26.2.0.170; добавлен пакетный пример [examples/object_ops.json](examples/object_ops.json). Благодарность [@linjian0507](https://github.com/linjian0507) ([CorelX-Pro](https://github.com/linjian0507/CorelX-Pro)) за идеи операций и оптимизаций, адаптированные и проверенные в этом релизе.
 
 ## Что нового в 1.0.2
 

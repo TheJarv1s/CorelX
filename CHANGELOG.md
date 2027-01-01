@@ -11,6 +11,7 @@
 - Speed up Windows font discovery via GDI `EnumFontFamiliesExW` (~10 ms vs slow COM `App.FontList`) with automatic lazy COM fallback for font availability checks (`CORELX_FONT_SOURCE=com` escape hatch preserved).
 - Add transient COM busy retry (`RPC_E_CALL_REJECTED`, `RPC_E_SERVERCALL_RETRYLATER`) strictly on read-only `guard()` and `baseline()` checks (never on mutations).
 - Add offline unit and 4-transport parity tests (`tests/test_v11_object_ops.py`), runnable example `examples/object_ops.json`, and live CorelDRAW 26.2.0.170 verification (`scripts/check_v11_object_ops.py`).
+- Acknowledgements: inspired in part by community ideas from [`linjian0507/CorelX-Pro`](https://github.com/linjian0507/CorelX-Pro), adapted and verified for CorelDRAW 2025 v26.2 COM and CorelX's non-destructive safety model.
 
 ## [1.0.2] - 2026-12-29
 

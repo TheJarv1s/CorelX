@@ -18,7 +18,7 @@ See [batch verification](https://github.com/TheJarv1s/CorelX/blob/main/docs/veri
 
 - Nineteen native CorelDRAW v26 operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to **141 operations (21 read / 120 write)**: `convert_colors`, `list_arrowheads`, `diff_page`, `delete_shape`, `delete_layer`, `delete_page`, `delete_guides`, `set_locked`, `select_shapes`, `zoom_view`, `replace_text` (preserving inline formatting via `IVGText.Replace`), `copy_to_page`, `set_outline_arrow`, `copy_properties`, `place_text_inside`, `clone_shape`, `extrude_shape`, `distort_shape`, and `clear_effect`.
 - Reliability and speed upgrades: queued request timeouts no longer tear down the live STA worker; Windows GDI font discovery (`~10 ms`) with lazy COM fallback; read-only COM busy retries on `guard()` and `baseline()`; and template reopening support for live extrude groups (`kind=11`).
-- Live-verified on CorelDRAW 26.2.0.170 with a runnable [object operations example](https://github.com/TheJarv1s/CorelX/blob/main/examples/object_ops.json).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [object operations example](https://github.com/TheJarv1s/CorelX/blob/main/examples/object_ops.json). Thanks to [@linjian0507](https://github.com/linjian0507) ([CorelX-Pro](https://github.com/linjian0507/CorelX-Pro)) for the community ideas adapted and verified in this release.
 
 ## What's new in 1.0.2
 
