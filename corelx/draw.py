@@ -303,7 +303,10 @@ class Draw:
                 settings.Author = ""
                 settings.Subject = ""
                 settings.Keywords = ""
-                settings.UsePageBoundingBox = True
+                try:
+                    settings.UsePageBoundingBox = True
+                except AttributeError:
+                    pass
                 if settings.PublishRange != 1:
                     raise Fault("PDF_RANGE", "Unable to restrict PDF to test page.")
                 doc.PublishToPDF(str(path))
