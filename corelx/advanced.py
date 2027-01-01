@@ -1,4 +1,4 @@
-from . import bitmap_ops, cdr_edits, color_ops, diagnostics, geometry, layout, publication, graphics, vectors, effects, editorial, shaping, sheet, text_ops
+from . import bitmap_ops, cdr_edits, color_ops, diagnostics, geometry, layout, object_ops, publication, graphics, vectors, effects, editorial, shaping, sheet, text_ops
 
 
 HANDLERS = {fn.__name__: fn for fn in (
@@ -29,8 +29,11 @@ HANDLERS.update(cdr_edits.HANDLERS)
 HANDLERS.update(text_ops.HANDLERS)
 HANDLERS.update(color_ops.HANDLERS)
 HANDLERS.update(bitmap_ops.HANDLERS)
+HANDLERS.update(object_ops.HANDLERS)
 DESCRIPTIONS = {name: fn.__doc__ for name, fn in HANDLERS.items()}
-DESCRIPTIONS.update(create_contour_effect="Create a live interactive contour effect on a plain vector shape or artistic text. Note: in to_center mode, CorelDRAW computes the step count automatically from shape geometry and offset_mm, ignoring the passed steps value.",
+DESCRIPTIONS.update(convert_colors=object_ops.convert_colors.__doc__,
+                    list_arrowheads=object_ops.list_arrowheads.__doc__,
+                    create_contour_effect="Create a live interactive contour effect on a plain vector shape or artistic text. Note: in to_center mode, CorelDRAW computes the step count automatically from shape geometry and offset_mm, ignoring the passed steps value.",
                     create_dimension="Create a native editable linear (horizontal, vertical, slanted) or angular dimension (type 14) on the active page. Note: CorelDRAW v26.2 COM ignores formatting parameters (prefix, suffix, precision, show_units, boxed_text) and uses document defaults.",
                     impose_grid="Copy pages onto separate editable CDR sheets at original scale. Explicit row-major slots and counterclockwise rotation.",
                     list_assets="List approved session asset IDs and kinds, including saved CDR templates.",

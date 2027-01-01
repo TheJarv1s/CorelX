@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from time import sleep
 from types import SimpleNamespace
 from uuid import uuid4
 
 from .draw import Draw, MM, items, same, profiles, verify_profiles
-from . import batch, editing, sheet
+from . import batch, editing, object_ops, sheet
 from .advanced import HANDLERS
 from .assets import Assets, closed_cdr, declared_fonts, read_local
 from .tree import inert_marker, walk
@@ -17,8 +18,8 @@ from .model import Fault, PAGE_SHAPES, READ, validate
 from .storage import Storage, plain
 
 
-def _windows_symbol_fonts():
-    """Return installed Windows SYMBOL_CHARSET font families omitted by CorelDRAW v26.2 App.FontList."""
+def _windows_fonts(charsets=(1, 2)):
+    """Enumerate installed Windows font families via GDI (~20ms vs slow COM App.FontList)."""
     if sys.platform != "win32" or os.name != "nt":
         return []
     import ctypes
@@ -64,12 +65,37 @@ def _windows_symbol_fonts():
     if not hdc:
         return []
     try:
-        lf = LOGFONTW()
-        lf.lfCharSet = 2  # SYMBOL_CHARSET
-        gdi32.EnumFontFamiliesExW(hdc, ctypes.byref(lf), enum_proc(callback), 0, 0)
+        for cs in charsets:
+            lf = LOGFONTW()
+            lf.lfCharSet = cs
+            gdi32.EnumFontFamiliesExW(hdc, ctypes.byref(lf), enum_proc(callback), 0, 0)
     finally:
         user32.ReleaseDC(None, hdc)
     return sorted(names)
+
+
+def _windows_symbol_fonts():
+    """Return installed Windows SYMBOL_CHARSET font families omitted by CorelDRAW v26.2 App.FontList."""
+    return _windows_fonts(charsets=(2,))
+
+
+_COM_BUSY_HRS = {-2147418111, -2147417846}  # RPC_E_CALL_REJECTED, RPC_E_SERVERCALL_RETRYLATER
+_COM_BUSY_DELAYS = (0.25, 0.5, 1.0, 2.0)
+
+
+def _retry_com_busy(fn):
+    """Retry transient COM busy errors on read-only state checks (never on mutations)."""
+    for attempt in range(len(_COM_BUSY_DELAYS) + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            hr = getattr(exc, "hresult", None)
+            if hr is None and getattr(exc, "args", None) and isinstance(exc.args[0], int):
+                hr = exc.args[0]
+            if hr in _COM_BUSY_HRS and attempt < len(_COM_BUSY_DELAYS):
+                sleep(_COM_BUSY_DELAYS[attempt])
+                continue
+            raise
 
 
 @dataclass
@@ -95,6 +121,8 @@ class Service:
         self.allow_fonts = allow_fonts
         self.templates = {}
         self.fonts = None
+        self._com_fonts_loaded = False
+        self.page_snapshots = {}
 
     @property
     def draw(self):
@@ -119,6 +147,10 @@ class Service:
         if op == "list_fonts":
             matches = [f for f in self.installed_fonts() if a.query.casefold() in f.casefold()]
             return {"total": len(matches), "fonts": matches[a.offset:a.offset + a.limit]}
+        if op == "convert_colors":
+            return object_ops.convert_colors(self.draw.app, a)
+        if op == "list_arrowheads":
+            return object_ops.list_arrowheads(self.draw.app, a)
         if op == "open_template_copy":
             return self.open_template(a.asset)
         record = self.target(a)
@@ -129,9 +161,12 @@ class Service:
         if op in HANDLERS:
             if (op in ("format_text", "create_paragraph", "format_text_range", "set_bullets")
                     and getattr(a, "font", None) is not None
-                    and a.font.casefold() not in {f.casefold() for f in self.installed_fonts()}):
+                    and not self._font_available(a.font)):
                 raise Fault("FONT", "Font is absent from Corel's installed font list.")
-            ctx = SimpleNamespace(draw=self.draw, app=self.draw.app, doc=record.doc, files=record.files, assets=self.assets)
+            ctx = SimpleNamespace(
+                draw=self.draw, app=self.draw.app, doc=record.doc, files=record.files,
+                assets=self.assets, doc_id=a.doc_id, page_snapshots=self.page_snapshots,
+            )
             if op in READ:
                 return {**HANDLERS[op](ctx, a), "doc_id": a.doc_id, "revision": record.revision}
             record.blocked = True
@@ -153,17 +188,38 @@ class Service:
             return {**editing.describe(record.doc.ActivePage, shape), "doc_id": a.doc_id, "revision": record.revision}
         return self.change(record, op, a)
 
+    def _font_available(self, name):
+        target = name.casefold()
+        if target in {f.casefold() for f in self.installed_fonts()}:
+            return True
+        if isinstance(self.draw, Draw) and not self._com_fonts_loaded:
+            com_fonts = self._load_com_fonts()
+            self.fonts = sorted(set(self.fonts or []) | set(com_fonts))
+            return target in {f.casefold() for f in self.fonts}
+        return False
+
+    def _load_com_fonts(self):
+        self._com_fonts_loaded = True
+        collection = self.draw.app.FontList
+        fonts = [collection.Item(i) for i in range(1, collection.Count + 1)]
+        if isinstance(self.draw, Draw):
+            seen = {f.casefold() for f in fonts}
+            for sym in _windows_symbol_fonts():
+                if sym.casefold() not in seen:
+                    fonts.append(sym)
+                    seen.add(sym.casefold())
+        return fonts
+
     def installed_fonts(self):
         if self.fonts is None:
-            collection = self.draw.app.FontList
-            fonts = [collection.Item(i) for i in range(1, collection.Count + 1)]
-            if isinstance(self.draw, Draw):
-                seen = {f.casefold() for f in fonts}
-                for sym in _windows_symbol_fonts():
-                    if sym.casefold() not in seen:
-                        fonts.append(sym)
-                        seen.add(sym.casefold())
-            self.fonts = fonts
+            source = os.environ.get("CORELX_FONT_SOURCE", "").strip().lower()
+            use_fast = (source == "fast") or (source != "com" and type(self.draw) is Draw)
+            if use_fast:
+                fast = _windows_fonts()
+                if fast:
+                    self.fonts = fast
+                    return self.fonts
+            self.fonts = self._load_com_fonts()
         return self.fonts
 
     def create(self, a):
@@ -252,7 +308,7 @@ class Service:
                     raise Fault("TEMPLATE_LINK", f"Page {page.Index}, shape {sid}. Embed the linked bitmap before copying.")
                 if kind == 0 and inert_marker(shape, doc.Application.ConvertUnits(1, doc.Unit, MM)):
                     continue
-                if kind not in {1, 2, 3, 4, 5, 6, 7, 13, 14, 16, 19}:
+                if kind not in {1, 2, 3, 4, 5, 6, 7, 11, 13, 14, 16, 19}:
                     raise Fault("TEMPLATE_TYPE", f"Page {page.Index}, shape {sid}, unsupported type {kind}. Inspect this object in CorelDRAW.")
 
     def staged_document(self, path):
@@ -284,9 +340,9 @@ class Service:
         if record.blocked or record.revision != a.revision:
             raise Fault("STALE", "Revision stale or document requires inspection.")
         if len(self.documents) > 1 and self.owned_active_other(record.doc):
-            self.draw.guard(record.doc, record.state, active=False)
+            _retry_com_busy(lambda: self.draw.guard(record.doc, record.state, active=False))
             record.doc.Activate()
-        self.draw.guard(record.doc, record.state)
+        _retry_com_busy(lambda: self.draw.guard(record.doc, record.state))
         return record
 
     def owned_active_other(self, doc):
@@ -332,7 +388,7 @@ class Service:
         return self.finish(rec, a, result)
 
     def finish(self, rec, a, result):
-        rec.state = self.draw.baseline(rec.doc)
+        rec.state = _retry_com_busy(lambda: self.draw.baseline(rec.doc))
         rec.revision += 1
         rec.blocked = False
         return {**result, "doc_id": a.doc_id, "revision": rec.revision}
@@ -348,4 +404,5 @@ class Service:
             except Exception:
                 logging.info("test document released without closing")
         self.documents.clear()
+        self.page_snapshots.clear()
         self.adapter = None

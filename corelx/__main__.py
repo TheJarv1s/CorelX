@@ -45,7 +45,8 @@ def batch_input(value, write):
         has_shape = op in EDITS or op in CURVE_MODELS or op in (set(GEOMETRY_MODELS) - {"repeat_shapes"}) or op in TEXT_MODELS or op in COLOR_EFFECT_MODELS or op in {"create_rectangle", "create_text", "inspect_owned_shape",
             "move_to_layer", "group_shapes", "name_shape", "import_asset", "powerclip", "create_paragraph",
             "format_text", "move_node", "boolean_shapes", "offset_contour", "gradient_fill",
-            "set_transparency", "set_pen_style", "rasterize_copy", "bitmap_effect_copy", "fit_text_to_frame"}
+            "set_transparency", "set_pen_style", "rasterize_copy", "bitmap_effect_copy", "fit_text_to_frame",
+            "set_outline_arrow", "place_text_inside", "clone_shape", "extrude_shape", "distort_shape", "clear_effect"}
         if op in {"create_document", "open_template_copy"} or "doc_id" in params:
             has_target = True
     return value

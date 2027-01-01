@@ -10,9 +10,15 @@
 
 ![CorelX — agent-controlled vector design. The CX monogram beside a fox illustration with Bézier handles.](https://raw.githubusercontent.com/TheJarv1s/CorelX/main/docs/corelx-agent-cover.jpg)
 
-Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.0.2 (stable release) exposes 122 operations (18 read / 104 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. Live automation requires **Windows + CorelDRAW 2025 (v26.2)** and Python 3.12 running in the same interactive Windows session as CorelDRAW via the official v26 COM API.
+Give an agent a brief, then open the editable result in CorelDRAW. CorelX 1.1.0 (stable release) exposes 141 operations (21 read / 120 write) through the standalone AXI CLI, MCP, JSON batch CLI and a loopback HTTP API. Live automation requires **Windows + CorelDRAW 2025 (v26.2)** and Python 3.12 running in the same interactive Windows session as CorelDRAW via the official v26 COM API.
 
 See [batch verification](https://github.com/TheJarv1s/CorelX/blob/main/docs/verification.md#batch-performance) for the 1,695-shape MCP, CLI and loopback REST checks.
+
+## What's new in 1.1.0
+
+- Nineteen native CorelDRAW v26 operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to **141 operations (21 read / 120 write)**: `convert_colors`, `list_arrowheads`, `diff_page`, `delete_shape`, `delete_layer`, `delete_page`, `delete_guides`, `set_locked`, `select_shapes`, `zoom_view`, `replace_text` (preserving inline formatting via `IVGText.Replace`), `copy_to_page`, `set_outline_arrow`, `copy_properties`, `place_text_inside`, `clone_shape`, `extrude_shape`, `distort_shape`, and `clear_effect`.
+- Reliability and speed upgrades: queued request timeouts no longer tear down the live STA worker; Windows GDI font discovery (`~10 ms`) with lazy COM fallback; read-only COM busy retries on `guard()` and `baseline()`; and template reopening support for live extrude groups (`kind=11`).
+- Live-verified on CorelDRAW 26.2.0.170 with a runnable [object operations example](https://github.com/TheJarv1s/CorelX/blob/main/examples/object_ops.json).
 
 ## What's new in 1.0.2
 
@@ -181,7 +187,7 @@ flowchart LR
 
 CorelX is listed on [Glama](https://glama.ai/mcp/servers/TheJarv1s/CorelX), where you can:
 
-- browse all 122 indexed tools, their JSON schemas, and the server's quality score
+- browse all 141 indexed tools, their JSON schemas, and the server's quality score
 - inspect the server online using [MCP Inspector](https://glama.ai/mcp/inspector)
 
 [![CorelX MCP server on Glama](https://glama.ai/mcp/servers/TheJarv1s/CorelX/badges/card.svg)](https://glama.ai/mcp/servers/TheJarv1s/CorelX)
@@ -219,7 +225,7 @@ See the [request examples and scope](https://github.com/TheJarv1s/CorelX/blob/ma
 - Output files receive unique run directories. Existing files are protected against replacement. `--discard-tests` lets the service close its own verified scratch documents at shutdown.
 - For long operations such as saving, imposition and PDF publication, the server cancels requests still queued at the deadline. Once COM starts, the server waits for the actual result. Configure the MCP client's timeout separately.
 - One process owns the COM connection per Windows session. Multiple local clients can share the HTTP service on `127.0.0.1` with a bearer token.
-- CorelX 1.0.2 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
+- CorelX 1.1.0 is a stable local release tested on CorelDRAW 26.2.0.170 x64. PDF proof settings and example dimensions are test inputs. Production profiles, bleed, DPI and acceptance criteria come from the print provider.
 
 ## Where to go next
 

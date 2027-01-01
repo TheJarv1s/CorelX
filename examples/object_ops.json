@@ -1,0 +1,13 @@
+[
+  {"operation": "create_document", "args": {"width_mm": 160, "height_mm": 110}},
+  {"operation": "create_rectangle", "args": {"doc_id": "@last", "x_mm": 12, "y_mm": 12, "width_mm": 32, "height_mm": 22, "fill": {"color": {"r": 30, "g": 110, "b": 210}}, "outline": {"color": {"r": 10, "g": 30, "b": 80}, "width_mm": 0.6}}},
+  {"operation": "clone_shape", "args": {"doc_id": "@last", "shape_id": "@last", "offset_x_mm": 40, "offset_y_mm": 0}},
+  {"operation": "extrude_shape", "args": {"doc_id": "@last", "shape_id": "@last", "extrude_type": "small_back", "depth": 12, "vp_x_mm": 110, "vp_y_mm": 10}},
+  {"operation": "create_path", "args": {"doc_id": "@last", "start": {"x_mm": 12, "y_mm": 55}, "segments": [{"end": {"x_mm": 85, "y_mm": 55}}], "closed": false, "outline": {"color": {"r": 20, "g": 20, "b": 20}, "width_mm": 0.8}}},
+  {"operation": "set_outline_arrow", "args": {"doc_id": "@last", "shape_id": "@last", "start_arrow": 1, "end_arrow": 2}},
+  {"operation": "create_text", "args": {"doc_id": "@last", "x_mm": 12, "y_mm": 72, "text": "CorelX Draft Title"}},
+  {"operation": "replace_text", "args": {"doc_id": "@last", "find": "Draft", "replacement": "Verified"}},
+  {"operation": "diff_page", "args": {"doc_id": "@last", "action": "snapshot"}},
+  {"operation": "export_preview", "args": {"doc_id": "@last", "stem": "object_ops", "dpi": 96}},
+  {"operation": "save_as", "args": {"doc_id": "@last", "stem": "object_ops"}}
+]

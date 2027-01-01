@@ -8,7 +8,7 @@ from time import monotonic
 
 from .model import (
     Fault, MODELS, DIAGNOSTIC_MODELS, CDR_EDIT_MODELS, CURVE_MODELS,
-    GEOMETRY_MODELS, TEXT_MODELS, COLOR_EFFECT_MODELS,
+    GEOMETRY_MODELS, TEXT_MODELS, COLOR_EFFECT_MODELS, OBJECT_OPS_MODELS,
 )
 from .service import Service
 
@@ -42,7 +42,7 @@ class Ticket(Future):
 
 LONG_OPERATIONS = {"open_template_copy", "impose_grid", "sort_named_groups", "document_tree",
                    "preflight_document", "save_as", "export_preview", "export_pdf", "export_svg",
-                   "publish_pdf", "publish_series", "create_shapes_batch"} | set(DIAGNOSTIC_MODELS) | set(CDR_EDIT_MODELS) | set(CURVE_MODELS) | set(GEOMETRY_MODELS) | set(TEXT_MODELS) | set(COLOR_EFFECT_MODELS)
+                   "publish_pdf", "publish_series", "create_shapes_batch"} | set(DIAGNOSTIC_MODELS) | set(CDR_EDIT_MODELS) | set(CURVE_MODELS) | set(GEOMETRY_MODELS) | set(TEXT_MODELS) | set(COLOR_EFFECT_MODELS) | set(OBJECT_OPS_MODELS)
 
 
 class Worker:
@@ -134,15 +134,14 @@ class Worker:
                 data = future.result(timeout)
             except TimeoutError:
                 cancelled = future.cancel()
+                if cancelled:
+                    raise Fault("TIMEOUT", "Queued request cancelled.")
                 if op in LONG_OPERATIONS:
-                    if cancelled:
-                        raise Fault("TIMEOUT", "Queued request cancelled.")
                     # An in-flight COM call can still publish files. Keep the STA and return its actual outcome.
                     logging.info("op=%s status=WAITING_FOR_COM", op)
                     return {"ok": True, "data": future.result()}
                 self.stop()
-                raise Fault("TIMEOUT", "Queued request cancelled." if cancelled else
-                            "In-flight result unknown. Inspect CorelDRAW before retrying.")
+                raise Fault("TIMEOUT", "In-flight result unknown. Inspect CorelDRAW before retrying.")
             return {"ok": True, "data": data}
         except Exception as e:
             code = e.code if isinstance(e, Fault) else "STOPPED"

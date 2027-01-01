@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0] - 2027-01-01
+
+- Add 19 native CorelDRAW v26 operations across AXI CLI, MCP, JSON CLI and loopback REST, bringing the catalog to **141 operations (21 read / 120 write)**:
+  - Read-only (3): `convert_colors`, `list_arrowheads`, and full-tree semantic `diff_page` (session-scoped).
+  - Object, layer, page, guide, selection, and viewport editing (10): `delete_shape`, `delete_layer`, `delete_page`, `delete_guides` (horizontal/vertical/slanted/all), `set_locked`, `select_shapes`, `zoom_view`, `replace_text` (via `IVGText.Replace` preserving inline formatting), `copy_to_page`, and `place_text_inside`.
+  - Cloning, properties, arrowheads, and live effects (6): `clone_shape`, `copy_properties`, `set_outline_arrow` (applying presets and clearing cleanly via `ArrowHeads.Item(0)`), `extrude_shape`, `distort_shape` (`push_pull`/`twister`/`zipper`), and `clear_effect` (clear or separate via `IVGEffect`).
+- Extend `Service.check_template` to accept saved CDR templates containing live extrude groups (`kind=11`).
+- Fix queued timeout handling in `Worker.call` so cancelling a queued request before execution no longer stops the live STA worker.
+- Speed up Windows font discovery via GDI `EnumFontFamiliesExW` (~10 ms vs slow COM `App.FontList`) with automatic lazy COM fallback for font availability checks (`CORELX_FONT_SOURCE=com` escape hatch preserved).
+- Add transient COM busy retry (`RPC_E_CALL_REJECTED`, `RPC_E_SERVERCALL_RETRYLATER`) strictly on read-only `guard()` and `baseline()` checks (never on mutations).
+- Add offline unit and 4-transport parity tests (`tests/test_v11_object_ops.py`), runnable example `examples/object_ops.json`, and live CorelDRAW 26.2.0.170 verification (`scripts/check_v11_object_ops.py`).
+
 ## [1.0.2] - 2026-12-29
 
 - Convert all relative links and the cover image in `README.md` to absolute GitHub URLs so PyPI renders the cover image, Russian documentation link (`README.ru.md`), badges, and documentation links without 404s.

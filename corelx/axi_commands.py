@@ -305,7 +305,7 @@ def call_read(a, op, params):
         data["items"] = [{k:r[k] for k in fields} for r in data["items"]]
     result = {"ok": True, **data}
     if "total" in data:
-        rows = data.get("items", data.get("fonts", []))
+        rows = data.get("items", data.get("fonts", data.get("arrowheads", [])))
         result["count"] = len(rows)
         if not rows:
             result["message"] = "No results on this page."

@@ -10,7 +10,7 @@ from corelx.__main__ import batch_input
 class RoadmapIntegration(unittest.TestCase):
     def test_registration_metadata_read_write(self):
         rows={r["name"]:r for r in catalog()}
-        self.assertEqual(len(rows),122)
+        self.assertEqual(len(rows),141)
         self.assertEqual(len(DIAGNOSTIC_MODELS),8)
         self.assertEqual(len(CDR_EDIT_MODELS),8)
         for name in DIAGNOSTIC_MODELS:

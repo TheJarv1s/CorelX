@@ -1,6 +1,6 @@
 [project]
 name = "corelx"
-version = "1.0.2"
+version = "1.1.0"
 description = "Local CorelDRAW automation CLI with AXI, MCP and REST interfaces"
 readme = "README.md"
 license = "MIT"

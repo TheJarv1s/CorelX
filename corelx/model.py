@@ -1326,18 +1326,152 @@ COLOR_EFFECT_MODELS = {
     "convert_bitmap_mode": ConvertBitmapMode, "trace_bitmap_copy": TraceBitmapCopy,
     "create_contour_effect": CreateContourEffect, "set_lens_effect": SetLensEffect,
 }
+class ConvertColors(Args):
+    values: list[str] = Field(min_length=1, max_length=300)
+    target: Literal["cmyk", "rgb"] = "cmyk"
+
+
+class ListArrowheads(Slice):
+    query: str = Field(default="", max_length=128)
+
+
+class DiffPage(Target):
+    action: Literal["snapshot", "diff"] = "diff"
+    update_baseline: bool = True
+
+
+class DeleteShape(Target):
+    shape_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class DeleteLayer(Target):
+    name: str = Field(min_length=1, max_length=64)
+
+
+class DeletePage(Target):
+    page_index: int = Field(ge=1, le=1000)
+
+
+class DeleteGuides(Target):
+    scope: Literal["all", "horizontal", "vertical", "slanted"] = "all"
+
+
+class SetLocked(Target):
+    shape_ids: list[int] = Field(min_length=1, max_length=200)
+    locked: bool
+
+
+class SelectShapes(Target):
+    action: Literal["get", "set", "clear", "all"] = "get"
+    shape_ids: list[int] | None = Field(default=None, max_length=200)
+
+
+class ZoomView(Target):
+    target: Literal["page", "all_objects", "selection", "percent"] = "page"
+    percent: float | None = Field(default=None, gt=1, le=10000)
+
+
+class ReplaceText(Target):
+    find: str = Field(min_length=1, max_length=500)
+    replacement: str = Field(max_length=50000)
+    all_pages: bool = False
+    case_sensitive: bool = True
+
+
+class CopyToPage(Target):
+    shape_ids: list[int] = Field(min_length=1, max_length=200)
+    from_page: int = Field(ge=1, le=1000)
+    to_page: int = Field(ge=1, le=1000)
+    to_layer: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class SetOutlineArrow(Target):
+    shape_id: int = Field(ge=1, le=2147483647)
+    start_arrow: str | int | None = None
+    end_arrow: str | int | None = None
+
+
+class CopyProperties(Target):
+    source_id: int = Field(ge=1, le=2147483647)
+    target_ids: list[int] = Field(min_length=1, max_length=200)
+    fill: bool = True
+    outline: bool = True
+    text: bool = False
+
+
+class PlaceTextInside(Target):
+    text_id: int = Field(ge=1, le=2147483647)
+    container_id: int = Field(ge=1, le=2147483647)
+
+
+class CloneShape(Target):
+    shape_id: int = Field(ge=1, le=2147483647)
+    offset_x_mm: float = Field(default=10.0, ge=-2000, le=2000)
+    offset_y_mm: float = Field(default=0.0, ge=-2000, le=2000)
+
+
+class ExtrudeShape(Target):
+    shape_id: int = Field(ge=1, le=2147483647)
+    extrude_type: Literal["small_back", "small_front", "big_back", "big_front", "back_parallel", "front_parallel"] = "small_back"
+    depth: float = Field(default=20.0, gt=0, le=100)
+    vp_x_mm: float = Field(default=120.0, ge=-2000, le=4000)
+    vp_y_mm: float = Field(default=20.0, ge=-2000, le=4000)
+    bevel_depth_mm: float = Field(default=0.0, ge=0, le=50)
+
+
+class DistortShape(Target):
+    shape_id: int = Field(ge=1, le=2147483647)
+    distort_type: Literal["push_pull", "twister", "zipper"] = "push_pull"
+    amplitude: int = Field(default=20, ge=-100, le=100)
+    angle_deg: float = Field(default=60.0, ge=-3600, le=3600)
+    frequency: int = Field(default=6, ge=1, le=100)
+
+
+class ClearEffect(Target):
+    shape_id: int = Field(ge=1, le=2147483647)
+    effect: Literal[
+        "all", "blend", "extrude", "envelope", "text_on_path", "control_path",
+        "drop_shadow", "contour", "distortion", "perspective", "lens",
+        "custom_effect", "inner_shadow",
+    ] = "all"
+    separate: bool = False
+
+
+OBJECT_OPS_MODELS = {
+    "convert_colors": ConvertColors,
+    "list_arrowheads": ListArrowheads,
+    "diff_page": DiffPage,
+    "delete_shape": DeleteShape,
+    "delete_layer": DeleteLayer,
+    "delete_page": DeletePage,
+    "delete_guides": DeleteGuides,
+    "set_locked": SetLocked,
+    "select_shapes": SelectShapes,
+    "zoom_view": ZoomView,
+    "replace_text": ReplaceText,
+    "copy_to_page": CopyToPage,
+    "set_outline_arrow": SetOutlineArrow,
+    "copy_properties": CopyProperties,
+    "place_text_inside": PlaceTextInside,
+    "clone_shape": CloneShape,
+    "extrude_shape": ExtrudeShape,
+    "distort_shape": DistortShape,
+    "clear_effect": ClearEffect,
+}
 ADVANCED.update(CDR_EDIT_MODELS)
 ADVANCED.update(CURVE_MODELS)
 ADVANCED.update(GEOMETRY_MODELS)
 ADVANCED.update(TEXT_MODELS)
 ADVANCED.update(COLOR_EFFECT_MODELS)
 ADVANCED.update(DIAGNOSTIC_MODELS)
+ADVANCED.update(OBJECT_OPS_MODELS)
 MODELS.update(ADVANCED)
 READ = {"health", "list_documents", "inspect_document", "list_shapes", "inspect_owned_shape"}
 READ.update({"document_tree", "list_assets", "list_fonts", "inspect_nodes", "preflight_document"})
 
 
 READ.update(DIAGNOSTIC_MODELS)
+READ.update({"convert_colors", "list_arrowheads", "diff_page"})
 
 
 def validate(op, args, write):

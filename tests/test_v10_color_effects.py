@@ -384,7 +384,7 @@ class V10GuardsAndTemplateTests(unittest.TestCase):
         self.assertEqual(link_err.exception.code, "TEMPLATE_LINK")
 
         # Other unsupported types remain rejected with TEMPLATE_TYPE.
-        for bad_kind in (10, 11, 12, 18, 20):
+        for bad_kind in (10, 12, 18, 20):
             with self.subTest(bad_kind=bad_kind):
                 with self.assertRaises(Fault) as err:
                     Service.check_template(_doc_with(bad_kind))
@@ -707,10 +707,10 @@ class V10MockComTests(unittest.TestCase):
 class FourTransportParityV10Tests(unittest.IsolatedAsyncioTestCase):
     async def test_all_122_operations_match_across_mcp_http_json_cli_and_axi(self):
         core_rows = {op["name"]: op for op in catalog()}
-        self.assertEqual(len(core_rows), 122)
-        self.assertEqual(len(MODELS), 122)
-        self.assertEqual(len(READ), 18)
-        self.assertEqual(len(MODELS) - len(READ), 104)
+        self.assertEqual(len(core_rows), 141)
+        self.assertEqual(len(MODELS), 141)
+        self.assertEqual(len(READ), 21)
+        self.assertEqual(len(MODELS) - len(READ), 120)
         self.assertTrue(V10_OPS <= set(core_rows))
 
         # 1. HTTP REST transport (/v1/operations)
@@ -774,7 +774,7 @@ class FourTransportParityV10Tests(unittest.IsolatedAsyncioTestCase):
             page_data = json.loads(proc.stdout)
             total = page_data["total"]
             axi_items.extend(page_data["items"])
-        self.assertEqual(total, 122)
+        self.assertEqual(total, 141)
         axi_names = {item["name"]: item["access"] for item in axi_items}
         self.assertEqual(set(axi_names), set(core_rows))
         for name, r in core_rows.items():
